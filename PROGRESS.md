@@ -1,0 +1,81 @@
+# Project Progress
+
+Live tracker of shipped releases, verification metrics, and v2.0 milestone status.
+
+## Current Status Snapshot
+
+| Area | Status | Details |
+| --- | --- | --- |
+| **Current Release** | `v1.2.0` (Shipped on `main`) | https://github.com/realksm/codesync |
+| **Active Platforms** | 6 / 9 planned | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode |
+| **Automated Tests** | 16 / 16 passing | `npm test` (zero external dependencies) |
+| **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
+| **Next Milestone** | Milestone 1 | Auto-Updated Root `README.md` Portfolio Dashboard |
+
+---
+
+## Completed Releases
+
+### v1.0.0 — Core Engine & LeetCode Flagship (2026-12-30)
+- [x] Manifest V3 zero-build Chrome extension scaffold + zero-dependency PNG icon generator (`scripts/generate-icons.mjs`).
+- [x] GitHub REST & Git Data API client (`src/background/github-client.js`) with single atomic commits, empty-repo Contents API fallback, and 422 conflict retry.
+- [x] Sync orchestration engine (`src/background/sync-engine.js`) with deduplication, concurrent in-flight lock, sync history, and 1-click retry.
+- [x] Background service worker (`src/background/service-worker.js`) with strict extension-origin guards and token isolation.
+- [x] LeetCode 3-path auto-sync pipeline (`page-interceptor.js` MAIN world + `content-script.js` ISOLATED world: `/submit/` & `/check/`, GraphQL `submissionDetails`, Submit-click + URL backup poller, Shadow DOM floating dock, auto-attach on reload).
+- [x] First-Time Setup wizard (`src/onboarding/*`) and Popup Dashboard (`src/popup/*`).
+
+### v1.1.0 — Multi-Platform Expansion (2026-12-30)
+- [x] Shared MAIN-world universal editor bridge (`src/platforms/shared/editor-bridge.js`) supporting Monaco, Ace, CodeMirror 5/6, and `<textarea>`.
+- [x] Shared ISOLATED-world Shadow DOM widget (`src/platforms/shared/widget.js`).
+- [x] Added **GeeksforGeeks**, **Codeforces** (cross-page submit capture + live verdict table), **HackerRank**, **CodeChef**, and **NeetCode** adapters.
+- [x] Expanded language resolver (`src/shared/languages.js`) for platform compiler identifiers (`GNU G++20`, `PYTH 3`, `PyPy 3-64`, `CPP17`, `c_cpp`, `Java 21`, etc.).
+- [x] Expanded unit test suite to 16 passing tests across `tests/formatter.test.js`, `tests/github-client.test.js`, and `tests/sync-engine.test.js`.
+
+### v1.2.0 — Web Interface Guidelines Polish & Monochrome Redesign (2026-12-30)
+- [x] Full Vercel Web Interface Guidelines audit & fixes (inline field validation + focus-first-error, inline 2-step destructive confirmations, `beforeunload` unsaved changes guard, WAI-ARIA keyboard tabs, `Intl.NumberFormat` / `Intl.RelativeTimeFormat`, skip link, `prefers-reduced-motion`, full-row toggle hit targets).
+- [x] Fetched official monochrome Simple Icons SVG brand marks (`src/assets/logos/`).
+- [x] Extracted live design tokens from `ihatepdf.cv` and rebuilt UI in dual-mode **Obsidian Dark (`#060606` / `#ffffff`) + Warm Archival Paper Light (`#f7f5f0` / `#1c1915`)** with synced runtime Light/Dark toggle (`src/shared/theme.js`), tactile micro-bevel shadows, hairline KPI grid + proportional difficulty bar, and matching monochrome icons.
+- [x] Tastemaker mechanical score improved from `18/100 (F)` → **`100/100 (A+)`** (24/24 WCAG AA text pairs verified across Dark & Light).
+- [x] Published clean public repository to `https://github.com/realksm/codesync` and updated `README.md`.
+
+---
+
+## v2.0 Roadmap Checklist (from `PLAN.md`)
+
+### Milestone 1 — Auto-Updated Root `README.md` Portfolio Dashboard
+- [ ] Create `src/shared/readme-index.js` (managed markers, stats summary, sorted Markdown problem table)
+- [ ] Extend `github-client.js` with `getFileContent` helper for reading existing root `README.md`
+- [ ] Integrate atomic root `README.md` updates into `sync-engine.js`
+- [ ] Add Settings toggle + unit tests (`tests/readme-index.test.js`)
+
+### Milestone 2 — Multiple Approaches + Approach Notes & Complexity Tagging
+- [ ] Add `keepMultipleApproaches` mode (`solution-2.<ext>` auto-numbering via repo directory check)
+- [ ] Build quick Approach / Time / Space Complexity note popover in floating dock & post-sync toast
+- [ ] Inject `## Approach & Complexity` block into problem `README.md`
+- [ ] Add Settings controls & unit tests
+
+### Milestone 3 — Flexible Folder Templates
+- [ ] Implement template resolver (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{lang}`) in `src/shared/formatter.js`
+- [ ] Add presets (By Difficulty, By Topic, Flat, Custom) in Settings with live terminal preview
+- [ ] Add template sanitization & edge-case unit tests
+
+### Milestone 4 — Monochrome Activity Heatmap & Spaced-Repetition Review Queue
+- [ ] Build 12-week monochrome activity heatmap + streak calculator in Popup
+- [ ] Implement spaced-repetition scheduler (`3d → 7d → 14d → 30d`) in `src/shared/review-scheduler.js`
+- [ ] Add 1-click "Flag for Review" action on sync toast & Popup history items + "Review Due" view
+- [ ] Add unit tests (`tests/review-scheduler.test.js`)
+
+### Milestone 5 — One-Click Backfill / Import Past Accepted Submissions
+- [ ] Build rate-limited backfill queue (`src/background/backfill-engine.js`) with backoff & deduplication
+- [ ] Add LeetCode GraphQL past-submissions fetcher + Pause / Resume / Cancel UI in Settings
+- [ ] Add unit tests (`tests/backfill.test.js`)
+
+### Milestone 6 — Expand Platform Roster + Per-Platform Toggles
+- [ ] Add **AtCoder** adapter (`src/platforms/atcoder/*`) + SVG mark
+- [ ] Add **CSES** adapter (`src/platforms/cses/*`) + SVG mark
+- [ ] Add **Code360 / Coding Ninjas** adapter (`src/platforms/code360/*`) + SVG mark
+- [ ] Add per-platform enable/disable toggles in Settings & `sync-engine.js`
+
+### Milestone 7 — Brand Rename & Chrome Web Store Launch Readiness
+- [ ] Finalize brand name and update manifest, UI, docs, and GitHub repo
+- [ ] Add `PRIVACY.md` and `scripts/package-extension.mjs` for clean `.zip` release builds
