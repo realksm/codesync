@@ -23,7 +23,9 @@ import {
 import { createBackfillManager } from './backfill-engine.js';
 import { createGitHubClient } from './github-client.js';
 import {
+  rebuildRootReadme,
   retryFailedSync,
+  syncBatchSubmissions,
   syncSubmission,
   updateSubmissionNote,
 } from './sync-engine.js';
@@ -221,41 +223,67 @@ async function fetchLeetCodeQuestionMeta(titleSlug, cacheMap) {
 
 const backfillQuestionCache = new Map();
 
+async function enrichLeetCodeSubmission(submission) {
+  if (
+    !submission ||
+    submission.platform !== 'LeetCode' ||
+    !submission.problemSlug ||
+    (submission.problemId && submission.descriptionHtml && submission.difficulty !== 'Unrated')
+  ) {
+    return submission;
+  }
+
+  const question = await fetchLeetCodeQuestionMeta(submission.problemSlug, backfillQuestionCache);
+  if (!question) return submission;
+
+  return {
+    ...submission,
+    problemId:
+      question.questionFrontendId != null
+        ? String(question.questionFrontendId).trim()
+        : submission.problemId,
+    problemTitle: String(question.title || submission.problemTitle || submission.problemSlug).trim(),
+    difficulty: String(question.difficulty || submission.difficulty || 'Unrated').trim(),
+    tags: Array.isArray(question.topicTags)
+      ? question.topicTags.map((t) => String(t?.name || '').trim()).filter(Boolean)
+      : submission.tags,
+    descriptionHtml:
+      typeof question.content === 'string' && question.content
+        ? question.content
+        : submission.descriptionHtml,
+  };
+}
+
 function getBackfillManager() {
   if (!backfillManager) {
     backfillManager = createBackfillManager({
+      onStatusChange: (snapshot) => {
+        chrome.storage.local
+          .set({ [STORAGE_KEYS.BACKFILL_STATUS]: snapshot })
+          .catch(() => {});
+      },
       syncFn: async (submission, deps) => {
-        let enriched = submission;
-        if (
-          submission &&
-          submission.platform === 'LeetCode' &&
-          submission.problemSlug &&
-          (!submission.problemId || !submission.descriptionHtml || submission.difficulty === 'Unrated')
-        ) {
-          const question = await fetchLeetCodeQuestionMeta(
-            submission.problemSlug,
-            backfillQuestionCache
-          );
-          if (question) {
-            enriched = {
-              ...submission,
-              problemId:
-                question.questionFrontendId != null
-                  ? String(question.questionFrontendId).trim()
-                  : submission.problemId,
-              problemTitle: String(question.title || submission.problemTitle || submission.problemSlug).trim(),
-              difficulty: String(question.difficulty || submission.difficulty || 'Unrated').trim(),
-              tags: Array.isArray(question.topicTags)
-                ? question.topicTags.map((t) => String(t?.name || '').trim()).filter(Boolean)
-                : submission.tags,
-              descriptionHtml:
-                typeof question.content === 'string' && question.content
-                  ? question.content
-                  : submission.descriptionHtml,
-            };
+        const enriched = await enrichLeetCodeSubmission(submission);
+        return syncSubmission({ ...enriched, isManual: true, preserveTimestamp: true }, deps);
+      },
+      batchSyncFn: async (submissions, { storageArea, signal, onProgress } = {}) => {
+        const enriched = [];
+        const enrichBatchSize = 5;
+        for (let i = 0; i < submissions.length; i += enrichBatchSize) {
+          if (signal?.aborted) break;
+          const slice = submissions.slice(i, i + enrichBatchSize);
+          if (typeof onProgress === 'function') {
+            onProgress({
+              currentProblem: `Preparing problem details (${Math.min(i + slice.length, submissions.length)}/${submissions.length})...`,
+            });
           }
+          const part = await Promise.all(slice.map(enrichLeetCodeSubmission));
+          enriched.push(...part);
         }
-        return syncSubmission({ ...enriched, isManual: true }, deps);
+        if (signal?.aborted) {
+          return { ok: false, error: 'Cancelled' };
+        }
+        return syncBatchSubmissions(enriched, { storageArea, onProgress });
       },
     });
   }
@@ -1024,11 +1052,13 @@ async function handleMessage(message, sender) {
         }
       };
 
+      const commitMode = payload?.commitMode === 'batch' ? 'batch' : 'single';
       manager
         .start(fetchSubmissions, {
           platform: 'LeetCode',
           latestPerProblem,
           delayMs,
+          commitMode,
         })
         .catch(() => {});
 
@@ -1042,10 +1072,29 @@ async function handleMessage(message, sender) {
       if (!isExtensionPageSender(sender)) {
         return { ok: false, error: 'Unauthorized request origin.' };
       }
-      return {
-        ok: true,
-        status: getBackfillManager().getStatus(),
-      };
+      const liveStatus = getBackfillManager().getStatus();
+      if (liveStatus.status !== 'idle') {
+        return { ok: true, status: liveStatus };
+      }
+      const stored = await chrome.storage.local.get(STORAGE_KEYS.BACKFILL_STATUS);
+      const saved = stored?.[STORAGE_KEYS.BACKFILL_STATUS];
+      if (saved && typeof saved === 'object') {
+        // If Chrome restarted the service worker while a previous run was active, mark it cancelled
+        if (saved.status === 'running' || saved.status === 'paused') {
+          const recovered = { ...saved, status: 'cancelled', currentProblem: '', etaMs: null };
+          await chrome.storage.local.set({ [STORAGE_KEYS.BACKFILL_STATUS]: recovered });
+          return { ok: true, status: recovered };
+        }
+        return { ok: true, status: saved };
+      }
+      return { ok: true, status: liveStatus };
+    }
+
+    case MESSAGE_TYPES.REBUILD_ROOT_README: {
+      if (!isExtensionPageSender(sender)) {
+        return { ok: false, error: 'Unauthorized request origin.' };
+      }
+      return rebuildRootReadme();
     }
 
     case MESSAGE_TYPES.CONTROL_BACKFILL: {

@@ -602,3 +602,61 @@ test('cancel aborts async fetcher via AbortSignal while scanning pages', async (
   assert.equal(finalStatus.status, 'cancelled');
   assert.equal(receivedSignal?.aborted, true);
 });
+
+test('batch commitMode delegates to batchSyncFn and reports completed counts', async () => {
+  const batchesReceived = [];
+  const manager = createBackfillManager({
+    storageArea: createMemoryStorage(),
+    sleepFn: async () => {},
+    batchSyncFn: async (items, { onProgress }) => {
+      batchesReceived.push(items.map((i) => i.submissionId));
+      onProgress({ currentProblem: 'Committing batch...', completed: items.length, skipped: 0 });
+      return { ok: true, imported: items.length, skipped: 0 };
+    },
+  });
+
+  const finalStatus = await manager.start(
+    [
+      makeSubmission({ submissionId: '701', problemSlug: 'a', problemTitle: 'A' }),
+      makeSubmission({ submissionId: '702', problemSlug: 'b', problemTitle: 'B' }),
+    ],
+    { commitMode: 'batch' }
+  );
+
+  assert.equal(finalStatus.status, 'completed');
+  assert.equal(finalStatus.commitMode, 'batch');
+  assert.equal(finalStatus.completed, 2);
+  assert.deepEqual(batchesReceived, [['701', '702']]);
+});
+
+test('getStatus reports positive etaMs while running after first item completes', async () => {
+  const observedEtas = [];
+  const manager = createBackfillManager({
+    storageArea: createMemoryStorage(),
+    sleepFn: async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    },
+    syncFn: async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return { ok: true, alreadySynced: false };
+    },
+    onStatusChange: (st) => {
+      if (st.status === 'running' && typeof st.etaMs === 'number') {
+        observedEtas.push(st.etaMs);
+      }
+    },
+  });
+
+  const finalStatus = await manager.start(
+    [
+      makeSubmission({ submissionId: '801', problemSlug: 'e1', problemTitle: 'E1' }),
+      makeSubmission({ submissionId: '802', problemSlug: 'e2', problemTitle: 'E2' }),
+      makeSubmission({ submissionId: '803', problemSlug: 'e3', problemTitle: 'E3' }),
+    ],
+    { delayMs: 10 }
+  );
+
+  assert.equal(finalStatus.status, 'completed');
+  assert.equal(finalStatus.etaMs, null);
+  assert.ok(observedEtas.length > 0 && observedEtas.every((v) => v > 0));
+});

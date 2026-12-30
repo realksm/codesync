@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  rebuildRootReadme,
   retryFailedSync,
+  syncBatchSubmissions,
   syncSubmission,
   updateSubmissionNote,
 } from '../src/background/sync-engine.js';
@@ -573,4 +575,185 @@ test('updateSubmissionNote patches existing problem README.md and validates inpu
   assert.match(storedReadme, /- \*\*Time Complexity:\*\* `O\(n log n\)`/);
   assert.match(storedReadme, /Sort and use two pointers\./);
   assert.equal(storedReadme.includes('Hash map for O(1) complement lookup.'), false);
+});
+
+test('syncSubmission with preserveTimestamp forwards historical author date and stores original solve time', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      username: 'alice',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      updateRootReadme: false,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  let capturedAuthor = null;
+  const clientFactory = () => ({
+    async commitFiles(params) {
+      capturedAuthor = params.author || null;
+      return { commitSha: 'hist_1', commitUrl: 'https://github.com/alice/dsa/commit/hist_1', solutionUrl: '' };
+    },
+  });
+
+  const originalTs = Date.UTC(2025, 4, 10, 14, 30, 0);
+  const res = await syncSubmission(
+    {
+      platform: 'LeetCode',
+      submissionId: 'hist-101',
+      problemId: '1',
+      problemTitle: 'Two Sum',
+      problemSlug: 'two-sum',
+      difficulty: 'Easy',
+      language: 'python3',
+      code: 'def twoSum(): pass',
+      status: 'Accepted',
+      isManual: true,
+      preserveTimestamp: true,
+      timestamp: originalTs,
+    },
+    { storageArea, clientFactory }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(capturedAuthor?.date, new Date(originalTs).toISOString());
+  assert.equal(capturedAuthor?.name, 'alice');
+  const history = await getHistory(storageArea);
+  assert.equal(history[0].timestamp, originalTs);
+});
+
+test('syncBatchSubmissions commits multiple problems + root README in 1 atomic commit and skips duplicates', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      includeReadme: true,
+      updateRootReadme: true,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  const commits = [];
+  const clientFactory = () => ({
+    async getFileContent() {
+      return null;
+    },
+    async commitFiles(params) {
+      commits.push(params);
+      return {
+        commitSha: `batch_sha_${commits.length}`,
+        commitUrl: `https://github.com/alice/dsa/commit/batch_sha_${commits.length}`,
+        solutionUrl: '',
+      };
+    },
+  });
+
+  const batch = [
+    {
+      platform: 'LeetCode',
+      submissionId: 'b-1',
+      problemId: '1',
+      problemTitle: 'Two Sum',
+      problemSlug: 'two-sum',
+      difficulty: 'Easy',
+      language: 'python3',
+      code: 'print(1)',
+      status: 'Accepted',
+      timestamp: Date.UTC(2025, 1, 1),
+    },
+    {
+      platform: 'LeetCode',
+      submissionId: 'b-2',
+      problemId: '2',
+      problemTitle: 'Add Two Numbers',
+      problemSlug: 'add-two-numbers',
+      difficulty: 'Medium',
+      language: 'cpp',
+      code: 'int main(){}',
+      status: 'Accepted',
+      timestamp: Date.UTC(2025, 1, 2),
+    },
+  ];
+
+  const first = await syncBatchSubmissions(batch, { storageArea, clientFactory });
+  assert.equal(first.ok, true);
+  assert.equal(first.imported, 2);
+  assert.equal(first.skipped, 0);
+  assert.equal(commits.length, 1);
+  // 2 solutions + 2 problem READMEs + 1 root README = 5 files in 1 commit
+  assert.equal(commits[0].files.length, 5);
+  assert.ok(commits[0].files.some((f) => f.path === 'README.md' && f.content.includes('Two Sum') && f.content.includes('Add Two Numbers')));
+
+  // Re-running skips both already-pushed IDs with zero new commits
+  const second = await syncBatchSubmissions(batch, { storageArea, clientFactory });
+  assert.equal(second.ok, true);
+  assert.equal(second.imported, 0);
+  assert.equal(second.skipped, 2);
+  assert.equal(commits.length, 1);
+});
+
+test('rebuildRootReadme regenerates portfolio README from synced history while preserving custom prose', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      updateRootReadme: false,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  let committedReadme = '';
+  const clientFactory = () => ({
+    async getFileContent({ path }) {
+      if (path === 'README.md') {
+        return '# My Custom Header\n\nCustom intro line.\n';
+      }
+      return null;
+    },
+    async commitFiles(params) {
+      const readme = params.files.find((f) => f.path === 'README.md');
+      if (readme) committedReadme = readme.content;
+      return {
+        commitSha: 'rebuild_sha_1',
+        commitUrl: 'https://github.com/alice/dsa/commit/rebuild_sha_1',
+        solutionUrl: 'https://github.com/alice/dsa/blob/main/README.md',
+      };
+    },
+  });
+
+  await syncSubmission(
+    {
+      platform: 'LeetCode',
+      submissionId: 'rb-1',
+      problemId: '1',
+      problemTitle: 'Two Sum',
+      problemSlug: 'two-sum',
+      difficulty: 'Easy',
+      language: 'python3',
+      code: 'pass',
+      status: 'Accepted',
+      isManual: true,
+    },
+    { storageArea, clientFactory }
+  );
+
+  const rebuilt = await rebuildRootReadme({ storageArea, clientFactory });
+  assert.equal(rebuilt.ok, true);
+  assert.equal(rebuilt.count, 1);
+  assert.match(committedReadme, /# My Custom Header/);
+  assert.match(committedReadme, /Custom intro line\./);
+  assert.match(committedReadme, /<!-- CODESYNC:START -->/);
+  assert.match(committedReadme, /Two Sum/);
 });

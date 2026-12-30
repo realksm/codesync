@@ -185,6 +185,8 @@ const els = {
   prefKeepMultiple: document.getElementById('pref-keep-multiple'),
   prefIncludeReadme: document.getElementById('pref-include-readme'),
   prefRootReadme: document.getElementById('pref-root-readme'),
+  rebuildReadmeBtn: document.getElementById('rebuild-readme-btn'),
+  rebuildReadmeStatus: document.getElementById('rebuild-readme-status'),
   prefStatsCommit: document.getElementById('pref-stats-commit'),
 
   platformToggleGrid: document.getElementById('platform-toggle-grid'),
@@ -198,6 +200,7 @@ const els = {
 
   backfillStatusBadge: document.getElementById('backfill-status-badge'),
   backfillLimit: document.getElementById('backfill-limit'),
+  backfillCommitMode: document.getElementById('backfill-commit-mode'),
   backfillStartBtn: document.getElementById('backfill-start-btn'),
   backfillPauseBtn: document.getElementById('backfill-pause-btn'),
   backfillCancelBtn: document.getElementById('backfill-cancel-btn'),
@@ -210,6 +213,8 @@ const els = {
   backfillStatSkipped: document.getElementById('backfill-stat-skipped'),
   backfillStatFailedWrap: document.getElementById('backfill-stat-failed-wrap'),
   backfillStatFailed: document.getElementById('backfill-stat-failed'),
+  backfillEtaWrap: document.getElementById('backfill-eta-wrap'),
+  backfillEta: document.getElementById('backfill-eta'),
   backfillError: document.getElementById('backfill-error'),
 
   previewTree: document.getElementById('preview-tree'),
@@ -321,6 +326,19 @@ function syncBackfillAvailability() {
       ? ''
       : 'Save your repository configuration above to enable LeetCode backfill.';
   }
+  if (els.rebuildReadmeBtn && !els.rebuildReadmeBtn.classList.contains('is-loading')) {
+    els.rebuildReadmeBtn.disabled = !configured;
+  }
+}
+
+function formatEtaLabel(etaMs) {
+  const ms = Number(etaMs);
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const totalSec = Math.max(1, Math.round(ms / 1000));
+  if (totalSec < 60) return `~${totalSec}s left`;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return secs > 0 ? `~${mins}m ${secs}s left` : `~${mins}m left`;
 }
 
 function getEffectiveTokenPayload() {
@@ -1022,11 +1040,18 @@ function renderBackfillStatus(statusObj, explicitError = '') {
   if (els.backfillLimit) {
     els.backfillLimit.disabled = isActive;
   }
+  if (els.backfillCommitMode) {
+    els.backfillCommitMode.disabled = isActive;
+  }
 
   if (els.backfillStartBtn) {
     els.backfillStartBtn.classList.toggle('hidden', isActive);
-    els.backfillStartBtn.disabled = isActive;
-    els.backfillStartBtn.textContent = phase === 'completed' || phase === 'cancelled' ? 'Run Again' : 'Start Import';
+    setButtonLoading(
+      els.backfillStartBtn,
+      false,
+      phase === 'completed' || phase === 'cancelled' ? 'Run Again' : 'Start Import'
+    );
+    els.backfillStartBtn.disabled = isActive || !(state.hasSavedToken && state.selectedOwner && state.selectedRepo);
   }
 
   if (els.backfillPauseBtn) {
@@ -1091,6 +1116,11 @@ function renderBackfillStatus(statusObj, explicitError = '') {
       els.backfillStatFailedWrap.classList.toggle('hidden', failed === 0);
       els.backfillStatFailed.textContent = `${failed} failed`;
     }
+    if (els.backfillEtaWrap && els.backfillEta) {
+      const etaLabel = isRunning ? formatEtaLabel(st?.etaMs) : '';
+      els.backfillEtaWrap.classList.toggle('hidden', !etaLabel);
+      els.backfillEta.textContent = etaLabel;
+    }
   }
 
   if (explicitError) {
@@ -1135,23 +1165,19 @@ async function handleStartBackfill() {
   }
 
   const maxCount = Number(els.backfillLimit?.value || 100) || 100;
-  if (els.backfillStartBtn) {
-    els.backfillStartBtn.disabled = true;
-    els.backfillStartBtn.textContent = 'Starting…';
-  }
+  const commitMode = els.backfillCommitMode?.value === 'single' ? 'single' : 'batch';
+  setButtonLoading(els.backfillStartBtn, true, 'Starting…');
 
   const res = await sendBg(MESSAGE_TYPES.START_BACKFILL, {
     platform: 'leetcode',
     maxCount,
+    commitMode,
     latestPerProblem: true,
     delayMs: 900,
   });
 
   if (!res.ok) {
-    if (els.backfillStartBtn) {
-      els.backfillStartBtn.disabled = false;
-      els.backfillStartBtn.textContent = 'Start Import';
-    }
+    setButtonLoading(els.backfillStartBtn, false, 'Start Import');
     setBackfillError(
       res.error || 'Could not start LeetCode import. Ensure you have a signed-in leetcode.com tab open.'
     );
@@ -1159,6 +1185,36 @@ async function handleStartBackfill() {
   }
 
   renderBackfillStatus(res.status || { status: 'running', total: 0, completed: 0, skipped: 0, failed: 0 });
+}
+
+async function handleRebuildRootReadme() {
+  if (!state.hasSavedToken || !state.selectedOwner || !state.selectedRepo) {
+    if (els.rebuildReadmeStatus) {
+      els.rebuildReadmeStatus.textContent = 'Save your repository settings before rebuilding README.md.';
+    }
+    return;
+  }
+
+  setButtonLoading(els.rebuildReadmeBtn, true, 'Rebuilding…');
+  if (els.rebuildReadmeStatus) {
+    els.rebuildReadmeStatus.textContent = 'Rebuilding root README.md from your synced history…';
+  }
+
+  const res = await sendBg(MESSAGE_TYPES.REBUILD_ROOT_README);
+  setButtonLoading(els.rebuildReadmeBtn, false, 'Rebuild Portfolio README');
+  syncBackfillAvailability();
+
+  if (!res.ok) {
+    if (els.rebuildReadmeStatus) {
+      els.rebuildReadmeStatus.textContent = res.error || 'Could not rebuild root README.md.';
+    }
+    return;
+  }
+
+  if (els.rebuildReadmeStatus) {
+    els.rebuildReadmeStatus.textContent = `Rebuilt README.md with ${res.count} synced ${res.count === 1 ? 'problem' : 'problems'}.`;
+  }
+  showBanner('success', `Rebuilt root portfolio README.md in ${state.selectedOwner}/${state.selectedRepo}.`);
 }
 
 async function handleControlBackfill(action) {
@@ -1302,7 +1358,8 @@ els.platformToggleGrid?.addEventListener('change', (e) => {
   markDirty();
 });
 
-// Backfill actions
+// Backfill & README rebuild actions
+els.rebuildReadmeBtn?.addEventListener('click', handleRebuildRootReadme);
 els.backfillStartBtn?.addEventListener('click', handleStartBackfill);
 els.backfillPauseBtn?.addEventListener('click', () => {
   const currentPhase = String(state.backfillStatus?.status || '').toLowerCase();

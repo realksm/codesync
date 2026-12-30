@@ -454,6 +454,15 @@
               </span>
             </label>
 
+            <div class="pref-utility-row">
+              <span id="rebuild-readme-status" class="hint" aria-live="polite">
+                Regenerate your repo root README table anytime from your synced history.
+              </span>
+              <button type="button" id="rebuild-readme-btn" class="btn btn-secondary btn-sm">
+                Rebuild Portfolio README
+              </button>
+            </div>
+
             <label class="pref-row" for="pref-stats-commit">
               <span class="min-w-0">
                 <span class="pref-title">Include Runtime &amp; Memory in Commit Title</span>
@@ -631,6 +640,13 @@
                   <option value="200">200 submissions</option>
                 </select>
               </div>
+              <div class="backfill-mode-field">
+                <label class="label" for="backfill-commit-mode">Commit Mode</label>
+                <select id="backfill-commit-mode" name="backfillCommitMode" class="select">
+                  <option value="batch" selected>Single batch commit (fastest)</option>
+                  <option value="single">1 commit per problem (original dates)</option>
+                </select>
+              </div>
               <div class="backfill-actions">
                 <button type="button" id="backfill-start-btn" class="btn btn-primary">Start Import</button>
                 <button type="button" id="backfill-pause-btn" class="btn btn-secondary hidden">Pause</button>
@@ -667,6 +683,9 @@
                 <span id="backfill-stat-failed-wrap" class="hidden">
                   <span aria-hidden="true">·</span>
                   <span id="backfill-stat-failed">0 failed</span>
+                </span>
+                <span id="backfill-eta-wrap" class="backfill-eta hidden">
+                  <span id="backfill-eta"></span>
                 </span>
               </div>
             </div>

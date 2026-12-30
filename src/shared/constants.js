@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   HISTORY: 'codesync_history',
   PUSHED_SUBMISSIONS: 'codesync_pushed_submissions',
   STATS: 'codesync_stats',
+  BACKFILL_STATUS: 'codesync_backfill_status',
 };
 
 export const DEFAULT_CONFIG = {
@@ -47,6 +48,7 @@ export const MESSAGE_TYPES = {
   START_BACKFILL: 'CODESYNC_START_BACKFILL',
   GET_BACKFILL_STATUS: 'CODESYNC_GET_BACKFILL_STATUS',
   CONTROL_BACKFILL: 'CODESYNC_CONTROL_BACKFILL',
+  REBUILD_ROOT_README: 'CODESYNC_REBUILD_ROOT_README',
 };
 
 export const PAGE_BRIDGE = {

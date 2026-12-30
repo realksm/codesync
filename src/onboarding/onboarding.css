@@ -775,6 +775,16 @@ body {
   margin-top: 2px;
 }
 
+.pref-utility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
 /* Per-Platform Enable/Disable Toggles */
 .platforms-count-badge {
   margin-left: auto;
@@ -880,8 +890,19 @@ body {
 }
 
 .backfill-limit-field {
-  min-width: 170px;
-  flex: 1 1 170px;
+  min-width: 145px;
+  flex: 1 1 145px;
+}
+
+.backfill-mode-field {
+  min-width: 215px;
+  flex: 1.4 1 215px;
+}
+
+.backfill-eta {
+  margin-left: auto;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .backfill-actions {

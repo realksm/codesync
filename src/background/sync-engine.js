@@ -29,6 +29,20 @@ function ensureTrailingNewline(content) {
   return content.endsWith('\n') ? content : `${content}\n`;
 }
 
+function buildCommitAuthor(config, rawTimestamp) {
+  const ts = Number(rawTimestamp);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const username = String(config?.username || config?.owner || '').trim();
+  if (!username) return null;
+  const iso = new Date(ts).toISOString();
+  if (!iso || iso === 'Invalid Date') return null;
+  return {
+    name: username,
+    email: `${username}@users.noreply.github.com`,
+    date: iso,
+  };
+}
+
 /**
  * Picks the next unused `solution-2.<ext>`, `solution-3.<ext>`, etc. filename
  * when `solution.<ext>` already exists in `existingFiles`.
@@ -158,6 +172,13 @@ export async function syncSubmission(
     let paths = buildSubmissionPaths(submission, pathOptions);
     const commitMessage = buildCommitMessage(submission, config.includeStatsInCommit);
 
+    const preserveTimestamp = Boolean(rawSubmission?.preserveTimestamp);
+    const effectiveTimestamp =
+      preserveTimestamp && Number.isFinite(Number(submission.timestamp)) && Number(submission.timestamp) > 0
+        ? Number(submission.timestamp)
+        : Date.now();
+    const commitAuthor = preserveTimestamp ? buildCommitAuthor(config, effectiveTimestamp) : null;
+
     const entryId =
       dedupKey || `${submission.platform.toLowerCase()}:${submission.problemSlug}:${submission.timestamp}`;
 
@@ -178,7 +199,7 @@ export async function syncSubmission(
       runtime: submission.runtime,
       memory: submission.memory,
       isManual: submission.isManual,
-      timestamp: Date.now(),
+      timestamp: effectiveTimestamp,
     };
 
     try {
@@ -270,6 +291,7 @@ export async function syncSubmission(
         branch,
         files,
         message: commitMessage,
+        ...(commitAuthor ? { author: commitAuthor } : {}),
       });
 
       if (dedupKey) {
@@ -417,6 +439,311 @@ export async function updateSubmissionNote(
       ok: false,
       code: err?.status ? `GITHUB_${err.status}` : 'UPDATE_NOTE_FAILED',
       error: err?.message || 'Failed to update approach notes on GitHub.',
+    };
+  }
+}
+
+/**
+ * Commits an array of historical/backfilled submissions in one atomic GitHub commit
+ * (chunked cleanly for very large imports), updating root README.md once per commit.
+ *
+ * @param {Array<object>} rawSubmissions
+ * @param {object} [deps]
+ */
+export async function syncBatchSubmissions(
+  rawSubmissions,
+  { storageArea = chrome.storage.local, clientFactory = createGitHubClient, onProgress = null, chunkSize = 40 } = {}
+) {
+  const config = await getConfig(storageArea);
+  if (!config.setupComplete || !config.token || !config.owner || !config.repo) {
+    return {
+      ok: false,
+      code: 'NOT_CONFIGURED',
+      error: 'GitHub repository is not configured yet. Click to open CodeSync setup.',
+      imported: 0,
+      skipped: 0,
+    };
+  }
+
+  const list = Array.isArray(rawSubmissions) ? rawSubmissions : [];
+  if (list.length === 0) {
+    return { ok: true, imported: 0, skipped: 0, commits: [] };
+  }
+
+  const client = clientFactory(config.token);
+  const branch = config.branch || 'main';
+  const pathOptions = {
+    basePath: config.basePath,
+    folderPreset: config.folderPreset,
+    folderTemplate: config.folderTemplate,
+  };
+
+  let imported = 0;
+  let skipped = 0;
+  const commits = [];
+  const safeChunkSize = Math.max(1, Math.min(80, Math.floor(Number(chunkSize) || 40)));
+
+  const eligible = [];
+  for (const raw of list) {
+    const normalized = normalizeSubmission(raw);
+    const submission =
+      raw?.approachNotes && !normalized.approachNotes
+        ? { ...normalized, approachNotes: raw.approachNotes }
+        : normalized;
+    if (!submission.code || !submission.code.trim()) {
+      skipped += 1;
+      continue;
+    }
+    const dedupKey = submission.submissionId
+      ? `${submission.platform.toLowerCase()}:${submission.submissionId}`
+      : '';
+    if (dedupKey && (await isSubmissionPushed(dedupKey, storageArea))) {
+      skipped += 1;
+      continue;
+    }
+    eligible.push({ submission, dedupKey });
+  }
+
+  if (eligible.length === 0) {
+    return { ok: true, imported: 0, skipped, commits: [] };
+  }
+
+  for (let start = 0; start < eligible.length; start += safeChunkSize) {
+    const chunk = eligible.slice(start, start + safeChunkSize);
+    const fileMap = new Map();
+    const pendingEntries = [];
+
+    let rootReadmeContent = null;
+    if (config.updateRootReadme !== false && typeof client.getFileContent === 'function') {
+      try {
+        rootReadmeContent = await client.getFileContent({
+          owner: config.owner,
+          repo: config.repo,
+          branch,
+          path: 'README.md',
+        });
+      } catch {
+        rootReadmeContent = null;
+      }
+    }
+
+    for (const { submission, dedupKey } of chunk) {
+      let paths = buildSubmissionPaths(submission, pathOptions);
+      if (config.keepMultipleApproaches && fileMap.has(paths.solutionPath)) {
+        const existingInFolder = [...fileMap.keys()]
+          .filter((p) => p.startsWith(`${paths.folderPath}/`))
+          .map((p) => p.slice(paths.folderPath.length + 1));
+        const nextName = pickNextSolutionFilename(
+          existingInFolder,
+          paths.solutionFilename,
+          paths.languageInfo.ext
+        );
+        paths = buildSubmissionPaths(submission, { ...pathOptions, solutionFilename: nextName });
+      }
+
+      fileMap.set(paths.solutionPath, ensureTrailingNewline(submission.code));
+      if (config.includeReadme) {
+        fileMap.set(paths.readmePath, buildProblemReadme(submission));
+      }
+
+      if (config.updateRootReadme !== false) {
+        rootReadmeContent = updateRootReadmeContent(rootReadmeContent, {
+          platform: submission.platform,
+          problemId: submission.problemId,
+          problemTitle: submission.problemTitle,
+          problemSlug: submission.problemSlug,
+          problemUrl: submission.problemUrl,
+          difficulty: submission.difficulty,
+          language: submission.language,
+          runtime: submission.runtime,
+          solutionPath: paths.solutionPath,
+          solutionFilename: paths.solutionFilename,
+          folderPath: paths.folderPath,
+        });
+      }
+
+      const rawTs = Number(submission.timestamp);
+      const effectiveTimestamp = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
+      const entryId =
+        dedupKey || `${submission.platform.toLowerCase()}:${submission.problemSlug}:${effectiveTimestamp}`;
+
+      pendingEntries.push({
+        dedupKey,
+        entry: {
+          id: entryId,
+          dedupKey,
+          platform: submission.platform,
+          problemId: submission.problemId,
+          problemTitle: submission.problemTitle,
+          problemSlug: submission.problemSlug,
+          problemUrl: submission.problemUrl,
+          difficulty: normalizeDifficulty(submission.difficulty),
+          language: paths.languageInfo.name,
+          solutionPath: paths.solutionPath,
+          folderPath: paths.folderPath,
+          repoFullName: `${config.owner}/${config.repo}`,
+          branch,
+          runtime: submission.runtime,
+          memory: submission.memory,
+          isManual: true,
+          timestamp: effectiveTimestamp,
+          status: 'synced',
+          error: '',
+        },
+      });
+    }
+
+    if (config.updateRootReadme !== false && typeof rootReadmeContent === 'string') {
+      fileMap.set('README.md', rootReadmeContent);
+    }
+
+    const files = [...fileMap.entries()].map(([path, content]) => ({ path, content }));
+    const platformLabel = chunk[0]?.submission?.platform || 'LeetCode';
+    const batchLabel =
+      eligible.length > safeChunkSize
+        ? ` (${Math.floor(start / safeChunkSize) + 1}/${Math.ceil(eligible.length / safeChunkSize)})`
+        : '';
+    const message = `feat(${platformLabel}): backfill ${chunk.length} accepted ${chunk.length === 1 ? 'solution' : 'solutions'}${batchLabel}`;
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        currentProblem: `Committing batch of ${chunk.length} solutions${batchLabel}...`,
+      });
+    }
+
+    const result = await client.commitFiles({
+      owner: config.owner,
+      repo: config.repo,
+      branch,
+      files,
+      message,
+    });
+
+    commits.push(result.commitSha);
+
+    for (const item of pendingEntries) {
+      if (item.dedupKey) {
+        await markSubmissionPushed(item.dedupKey, storageArea);
+      }
+      await recordHistory(
+        {
+          ...item.entry,
+          commitSha: result.commitSha,
+          commitUrl: result.commitUrl,
+          solutionUrl: `https://github.com/${config.owner}/${config.repo}/blob/${encodeURIComponent(branch)}/${item.entry.solutionPath}`,
+        },
+        storageArea
+      );
+      imported += 1;
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress({ completed: imported, skipped });
+    }
+  }
+
+  return {
+    ok: true,
+    imported,
+    skipped,
+    commits,
+  };
+}
+
+/**
+ * Rebuilds the root portfolio README.md on GitHub from all synced history entries
+ * while preserving custom user content outside the managed CodeSync markers.
+ *
+ * @param {object} [deps]
+ */
+export async function rebuildRootReadme({
+  storageArea = chrome.storage.local,
+  clientFactory = createGitHubClient,
+} = {}) {
+  const config = await getConfig(storageArea);
+  if (!config.setupComplete || !config.token || !config.owner || !config.repo) {
+    return {
+      ok: false,
+      code: 'NOT_CONFIGURED',
+      error: 'GitHub repository is not configured yet. Save your repository settings first.',
+    };
+  }
+
+  const history = await getHistory(storageArea);
+  const syncedEntries = history
+    .filter((item) => item && item.status === 'synced' && (item.solutionPath || item.folderPath))
+    .slice()
+    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+
+  const client = clientFactory(config.token);
+  const branch = config.branch || 'main';
+
+  let existingReadme = null;
+  if (typeof client.getFileContent === 'function') {
+    try {
+      existingReadme = await client.getFileContent({
+        owner: config.owner,
+        repo: config.repo,
+        branch,
+        path: 'README.md',
+      });
+    } catch {
+      existingReadme = null;
+    }
+  }
+
+  let nextReadme = existingReadme || '';
+  for (const item of syncedEntries) {
+    const solPath = String(item.solutionPath || '').trim();
+    const folderPath =
+      String(item.folderPath || '').trim() ||
+      (solPath.includes('/') ? solPath.slice(0, solPath.lastIndexOf('/')) : '');
+    const solutionFilename = solPath ? solPath.split('/').pop() : '';
+
+    nextReadme = updateRootReadmeContent(nextReadme, {
+      platform: item.platform || 'LeetCode',
+      problemId: item.problemId || '',
+      problemTitle: item.problemTitle || item.problemSlug || 'Untitled',
+      problemSlug: item.problemSlug || '',
+      problemUrl: item.problemUrl || '',
+      difficulty: item.difficulty || 'Unrated',
+      language: item.language || 'text',
+      runtime: item.runtime || '',
+      solutionPath: solPath || `${folderPath}/solution`,
+      solutionFilename,
+      folderPath,
+    });
+  }
+
+  if (!nextReadme.trim()) {
+    return {
+      ok: false,
+      code: 'NO_SYNCED_PROBLEMS',
+      error: 'No synced submissions found yet. Sync or import at least one solution first.',
+    };
+  }
+
+  try {
+    const result = await client.commitFiles({
+      owner: config.owner,
+      repo: config.repo,
+      branch,
+      files: [{ path: 'README.md', content: nextReadme }],
+      message: 'docs: rebuild CodeSync portfolio README.md',
+    });
+
+    return {
+      ok: true,
+      count: syncedEntries.length,
+      commitSha: result.commitSha,
+      commitUrl: result.commitUrl,
+      readmeUrl: result.solutionUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      code: err?.status ? `GITHUB_${err.status}` : 'REBUILD_FAILED',
+      error: err?.message || 'Failed to rebuild root README.md on GitHub.',
     };
   }
 }

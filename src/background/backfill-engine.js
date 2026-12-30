@@ -230,6 +230,7 @@ function isFatalAuthOrConfigError(resultOrError) {
  */
 export function createBackfillManager({
   syncFn = syncSubmission,
+  batchSyncFn = null,
   storageArea = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined,
   sleepFn = defaultSleep,
   onStatusChange = null,
@@ -237,6 +238,7 @@ export function createBackfillManager({
   /** @type {{
    *   status: 'idle' | 'running' | 'paused' | 'completed' | 'cancelled' | 'error',
    *   platform: string,
+   *   commitMode: 'single' | 'batch',
    *   total: number,
    *   completed: number,
    *   skipped: number,
@@ -244,11 +246,13 @@ export function createBackfillManager({
    *   currentProblem: string,
    *   errors: Array<{ problemTitle: string, problemSlug: string, submissionId: string, error: string, code?: string }>,
    *   startedAt: number | null,
+   *   syncStartedAt: number | null,
    *   finishedAt: number | null,
    * }} */
   const state = {
     status: 'idle',
     platform: 'LeetCode',
+    commitMode: 'single',
     total: 0,
     completed: 0,
     skipped: 0,
@@ -256,6 +260,7 @@ export function createBackfillManager({
     currentProblem: '',
     errors: [],
     startedAt: null,
+    syncStartedAt: null,
     finishedAt: null,
   };
 
@@ -269,11 +274,24 @@ export function createBackfillManager({
   let currentRun = null;
 
   /**
-   * Returns an immutable snapshot of the current backfill state.
+   * Returns an immutable snapshot of the current backfill state with live ETA estimate.
    */
   function getStatus() {
+    const processed = state.completed + state.skipped + state.failed;
+    let etaMs = null;
+    if (
+      state.status === 'running' &&
+      state.total > 0 &&
+      processed > 0 &&
+      processed < state.total &&
+      state.syncStartedAt
+    ) {
+      const elapsed = Math.max(1, Date.now() - state.syncStartedAt);
+      etaMs = Math.round((elapsed / processed) * (state.total - processed));
+    }
     return {
       ...state,
+      etaMs,
       errors: state.errors.map((entry) => ({ ...entry })),
     };
   }
@@ -497,8 +515,10 @@ export function createBackfillManager({
     currentRun = run;
     releasePauseGate();
 
+    const commitMode = options.commitMode === 'batch' ? 'batch' : 'single';
     state.status = 'running';
     state.platform = platform;
+    state.commitMode = commitMode;
     state.total = 0;
     state.completed = 0;
     state.skipped = 0;
@@ -506,6 +526,7 @@ export function createBackfillManager({
     state.currentProblem = '';
     state.errors = [];
     state.startedAt = Date.now();
+    state.syncStartedAt = null;
     state.finishedAt = null;
     notify();
 
@@ -550,7 +571,52 @@ export function createBackfillManager({
 
         const queue = deduplicateCandidates(rawCandidates, { latestPerProblem });
         state.total = queue.length;
+        state.syncStartedAt = Date.now();
         notify();
+
+        if (commitMode === 'batch' && typeof batchSyncFn === 'function' && queue.length > 0) {
+          const batchRes = await batchSyncFn(queue, {
+            storageArea,
+            signal: run.abortController.signal,
+            onProgress: (info = {}) => {
+              if (run.cancelled || currentRun !== run) return;
+              if (typeof info.currentProblem === 'string') state.currentProblem = info.currentProblem;
+              if (typeof info.completed === 'number') state.completed = info.completed;
+              if (typeof info.skipped === 'number') state.skipped = info.skipped;
+              notify();
+            },
+          });
+
+          if (run.cancelled) {
+            if (state.status !== 'cancelled') state.status = 'cancelled';
+            state.currentProblem = '';
+            if (!state.finishedAt) state.finishedAt = Date.now();
+            notify();
+            return getStatus();
+          }
+
+          if (!batchRes?.ok) {
+            state.status = 'error';
+            state.currentProblem = '';
+            state.finishedAt = Date.now();
+            state.errors.push({
+              problemTitle: '',
+              problemSlug: '',
+              submissionId: '',
+              error: batchRes?.error || 'Batch commit backfill failed.',
+            });
+            notify();
+            return getStatus();
+          }
+
+          state.completed = Number(batchRes.imported || 0);
+          state.skipped = Number(batchRes.skipped || 0);
+          state.status = 'completed';
+          state.currentProblem = '';
+          state.finishedAt = Date.now();
+          notify();
+          return getStatus();
+        }
 
         for (let i = 0; i < queue.length; i++) {
           if (run.cancelled) break;

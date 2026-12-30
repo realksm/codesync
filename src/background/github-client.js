@@ -310,9 +310,17 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
    * Fallback file push via Contents API (used when the repository is completely empty
    * and has no Git refs/commits yet).
    */
-  async function pushViaContentsApi({ owner, repo, branch, files, message }) {
+  async function pushViaContentsApi({ owner, repo, branch, files, message, author }) {
     let lastCommitSha = '';
     const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const validAuthor =
+      author && author.name && author.email
+        ? {
+            name: String(author.name),
+            email: String(author.email),
+            ...(author.date ? { date: String(author.date) } : {}),
+          }
+        : null;
 
     for (const file of files) {
       const encodedPath = encodeGitHubPath(file.path);
@@ -334,6 +342,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
         content: encodeUtf8Base64(file.content),
         branch,
         ...(existingSha ? { sha: existingSha } : {}),
+        ...(validAuthor ? { author: validAuthor } : {}),
       };
 
       const { data } = await request(`${repoPath}/contents/${encodedPath}`, {
@@ -368,7 +377,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
    *   message: string
    * }} params
    */
-  async function commitFiles({ owner, repo, branch, files, message }) {
+  async function commitFiles({ owner, repo, branch, files, message, author = null }) {
     if (!owner || !repo || !branch) {
       throw new GitHubApiError('Repository owner, name, and branch are required.', 400);
     }
@@ -378,6 +387,14 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
 
     const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     const encodedBranch = encodeURIComponent(branch);
+    const validAuthor =
+      author && author.name && author.email && author.date
+        ? {
+            name: String(author.name),
+            email: String(author.email),
+            date: String(author.date),
+          }
+        : null;
 
     const attemptAtomicCommit = async (staleHeadSha = null) => {
       // 1. Resolve branch HEAD ref
@@ -388,7 +405,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       } catch (err) {
         if (err instanceof GitHubApiError && (err.status === 409 || err.status === 404)) {
           // Empty repository or uninitialized branch -> initialize cleanly via Contents API
-          return pushViaContentsApi({ owner, repo, branch, files, message });
+          return pushViaContentsApi({ owner, repo, branch, files, message, author: validAuthor });
         }
         throw err;
       }
@@ -408,7 +425,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       }
 
       if (!headSha) {
-        return pushViaContentsApi({ owner, repo, branch, files, message });
+        return pushViaContentsApi({ owner, repo, branch, files, message, author: validAuthor });
       }
 
       // 2. Get base tree SHA from HEAD commit
@@ -444,13 +461,15 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       });
 
       // 5. Create new commit
+      const commitPayload = {
+        message,
+        tree: treeRes.data.sha,
+        parents: [headSha],
+        ...(validAuthor ? { author: validAuthor } : {}),
+      };
       const newCommitRes = await request(`${repoPath}/git/commits`, {
         method: 'POST',
-        body: JSON.stringify({
-          message,
-          tree: treeRes.data.sha,
-          parents: [headSha],
-        }),
+        body: JSON.stringify(commitPayload),
       });
       const newCommitSha = newCommitRes.data.sha;
 
@@ -489,7 +508,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
             continue;
           }
           // Final fallback: Contents API lets GitHub resolve the branch HEAD server-side.
-          return pushViaContentsApi({ owner, repo, branch, files, message });
+          return pushViaContentsApi({ owner, repo, branch, files, message, author: validAuthor });
         }
         throw err;
       }

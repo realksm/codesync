@@ -6,9 +6,9 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v2.0.1` (UI/UX Polish + Smart PAT Auto-Detect) | https://github.com/realksm/codesync |
+| **Current Release** | `v2.1.0` (Batch Backfill, Author Dates, Popup Search/Notes & Rebuild README) | https://github.com/realksm/codesync |
 | **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
-| **Automated Tests** | 64 / 64 passing | `npm test` across 7 suites (zero external dependencies) |
+| **Automated Tests** | 71 / 71 passing | `npm test` across 7 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
@@ -63,6 +63,13 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] **Popup Density Polish**: Auto-collapses **Due for Review** when `0 due`, combines quick toggles (`Auto-Push` / `Push Dock`) into a compact side-by-side strip, and hides disabled platforms from the filter chip bar.
 - [x] **In-Page Floating Dock & Note Popover**: Unified the floating dock into a compact segmented monochrome pill, added 1-click Big-O preset chips (`O(1)`, `O(log n)`, `O(n)`, `O(n log n)`, `O(n²)`) + `Ctrl+Enter · Esc` shortcut hint, and replaced the placeholder TakeUForward icon with the official TakeUForward icon mark.
 - [x] **Reliability**: Fixed MV3 origin-only `web_accessible_resources` match patterns and bypassed Chrome HTTP cache (`cache: 'no-store'`) + hardened 422 recovery for rapid commits and Save Note updates (**64 / 64** tests passing, **`100/100 A+`** Tastemaker score).
+
+### v2.1.0 — Batch Backfill, Original Solve Dates, Popup Search/Notes & Rebuild README (2026-12-31)
+- [x] **Single Batch Commit Backfill + Original Solve Dates**: Added `syncBatchSubmissions()` to commit up to 40 backfilled solutions + root `README.md` in a single atomic commit (~10× faster), plus `author.date` support on `1 commit per problem` mode so backfilled commits preserve original LeetCode solve timestamps.
+- [x] **Backfill Live ETA & Persistence**: Added live smoothed `etaMs` readout (`~2m 15s left`), fast `/api/submissions/` page-by-page scanning with instant Cancel (`AbortSignal`), and `chrome.storage.local` status persistence (`codesync_backfill_status`) across Settings tab reloads.
+- [x] **1-Click Rebuild Portfolio README**: Added `rebuildRootReadme()` (`REBUILD_ROOT_README`) and a **Rebuild Portfolio README** button in Step 03 to regenerate the root `README.md` table anytime while preserving custom prose outside managed markers.
+- [x] **Popup Search & Inline Approach Note Editor**: Added quick search across synced problems (`title`, `slug`, `language`, `difficulty`, `notes`) and an inline **Approach & Complexity** editor (with quick Big-O chips + `Ctrl+Enter`/`Esc` shortcuts) directly inside each popup history card.
+- [x] Expanded automated test suite to **71 / 71 passing**; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
 
 ---
 

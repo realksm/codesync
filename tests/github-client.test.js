@@ -377,3 +377,41 @@ test('listRepositories does not check write access for classic tokens or unless 
   await createGitHubClient('github_pat_x', fetchImpl).listRepositories();
   assert.deepEqual(probes, []);
 });
+
+test('commitFiles forwards optional author timestamp to Git Data API commit payload', async () => {
+  let capturedCommitBody = null;
+  const mockFetch = async (url, init = {}) => {
+    if (url.endsWith('/git/ref/heads/main')) return jsonResponse({ object: { sha: 'head_1' } });
+    if (url.endsWith('/git/commits/head_1')) return jsonResponse({ tree: { sha: 'tree_1' } });
+    if (url.endsWith('/git/blobs') && init.method === 'POST') return jsonResponse({ sha: 'blob_1' }, 201);
+    if (url.endsWith('/git/trees') && init.method === 'POST') return jsonResponse({ sha: 'tree_2' }, 201);
+    if (url.endsWith('/git/commits') && init.method === 'POST') {
+      capturedCommitBody = JSON.parse(init.body);
+      return jsonResponse({ sha: 'commit_2' }, 201);
+    }
+    if (url.endsWith('/git/refs/heads/main') && init.method === 'PATCH') {
+      return jsonResponse({ object: { sha: 'commit_2' } });
+    }
+    throw new Error(`Unexpected request: ${init.method || 'GET'} ${url}`);
+  };
+
+  const client = createGitHubClient('ghp_test', mockFetch);
+  await client.commitFiles({
+    owner: 'alice',
+    repo: 'dsa',
+    branch: 'main',
+    message: 'feat(LeetCode): Two Sum',
+    files: [{ path: 'LeetCode/Easy/0001-two-sum/solution.py', content: 'x=1\n' }],
+    author: {
+      name: 'alice',
+      email: 'alice@users.noreply.github.com',
+      date: '2025-06-15T12:00:00.000Z',
+    },
+  });
+
+  assert.deepEqual(capturedCommitBody.author, {
+    name: 'alice',
+    email: 'alice@users.noreply.github.com',
+    date: '2025-06-15T12:00:00.000Z',
+  });
+});

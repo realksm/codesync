@@ -77,6 +77,7 @@ const els = {
   clearConfirmBtn: document.getElementById('clear-confirm-btn'),
   clearCancelBtn: document.getElementById('clear-cancel-btn'),
   platformFilterBar: document.getElementById('platform-filter-bar'),
+  historySearch: document.getElementById('history-search'),
   historyList: document.getElementById('history-list'),
 
   footerPlatformCount: document.getElementById('footer-platform-count'),
@@ -97,6 +98,8 @@ const heatmapDateFormatter = new Intl.DateTimeFormat(undefined, {
 let fullHistory = [];
 let reviewMap = {};
 let activeFilter = 'all';
+let searchQuery = '';
+let openNoteFolderPath = '';
 let showAllDue = false;
 let clearTimer = null;
 let defaultHeatmapDetail = 'Hover a square to inspect daily sync count.';
@@ -546,6 +549,27 @@ function renderHistory() {
     );
   }
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  if (normalizedQuery) {
+    filtered = filtered.filter((item) => {
+      const hay = [
+        item.problemId,
+        item.problemTitle,
+        item.problemSlug,
+        item.platform,
+        item.language,
+        item.difficulty,
+        item.approachNotes?.timeComplexity,
+        item.approachNotes?.spaceComplexity,
+        item.approachNotes?.notes,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(normalizedQuery);
+    });
+  }
+
   if (fullHistory.length === 0) {
     renderEmptyHistory(
       'No submissions synced yet. Submit an accepted solution on any supported platform or click the floating Push button.'
@@ -554,7 +578,9 @@ function renderHistory() {
   }
 
   if (filtered.length === 0) {
-    if (activeFilter === 'review') {
+    if (normalizedQuery) {
+      renderEmptyHistory(`No synced submissions match "${searchQuery.trim()}".`);
+    } else if (activeFilter === 'review') {
       renderEmptyHistory('No problems flagged for review yet. Click Flag on any synced submission.');
     } else {
       renderEmptyHistory(`No synced submissions for ${activeFilter} yet.`);
@@ -564,8 +590,9 @@ function renderHistory() {
 
   els.historyList.innerHTML = '';
   const now = Date.now();
+  const limit = normalizedQuery ? 50 : 25;
 
-  for (const item of filtered.slice(0, 25)) {
+  for (const item of filtered.slice(0, limit)) {
     const card = document.createElement('div');
     card.className = `history-item${item.status === 'failed' ? ' failed' : ''}`;
 
@@ -583,6 +610,29 @@ function renderHistory() {
 
     const actionWrap = document.createElement('div');
     actionWrap.className = 'history-actions';
+
+    const itemFolderPath = resolveFolderPath(item);
+    const hasNotes = Boolean(
+      item.approachNotes &&
+        (String(item.approachNotes.timeComplexity || '').trim() ||
+          String(item.approachNotes.spaceComplexity || '').trim() ||
+          String(item.approachNotes.notes || '').trim())
+    );
+    const isNoteOpen = Boolean(itemFolderPath && openNoteFolderPath === itemFolderPath);
+
+    if (item.status === 'synced' && itemFolderPath) {
+      const noteBtn = document.createElement('button');
+      noteBtn.type = 'button';
+      noteBtn.className = `note-toggle-btn${hasNotes ? ' has-note' : ''}`;
+      noteBtn.setAttribute('aria-expanded', String(isNoteOpen));
+      noteBtn.setAttribute('aria-label', `${hasNotes ? 'Edit' : 'Add'} approach note for ${displayTitle}`);
+      noteBtn.textContent = hasNotes ? 'Note' : '+ Note';
+      noteBtn.addEventListener('click', () => {
+        openNoteFolderPath = isNoteOpen ? '' : itemFolderPath;
+        renderHistory();
+      });
+      actionWrap.appendChild(noteBtn);
+    }
 
     if (item.status === 'synced') {
       const flagBtn = document.createElement('button');
@@ -709,6 +759,143 @@ function renderHistory() {
     bottom.appendChild(time);
     card.appendChild(bottom);
 
+    if (isNoteOpen && itemFolderPath) {
+      const panel = document.createElement('div');
+      panel.className = 'inline-note-panel';
+
+      const grid = document.createElement('div');
+      grid.className = 'inline-note-grid';
+
+      const existingNotes = item.approachNotes || {};
+
+      const makeField = (labelText, placeholder, initialVal, presets) => {
+        const field = document.createElement('div');
+        field.className = 'inline-note-field';
+        const lbl = document.createElement('span');
+        lbl.className = 'inline-note-label';
+        lbl.textContent = labelText;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'input inline-note-input';
+        input.placeholder = placeholder;
+        input.value = initialVal || '';
+        input.autocomplete = 'off';
+        field.appendChild(lbl);
+        field.appendChild(input);
+
+        const chipRow = document.createElement('div');
+        chipRow.className = 'inline-bigo-row';
+        for (const p of presets) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'inline-bigo-chip';
+          chip.textContent = p;
+          chip.addEventListener('click', () => {
+            input.value = p;
+          });
+          chipRow.appendChild(chip);
+        }
+        field.appendChild(chipRow);
+        return { field, input };
+      };
+
+      const timeField = makeField('Time', 'O(n)', existingNotes.timeComplexity, ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)']);
+      const spaceField = makeField('Space', 'O(1)', existingNotes.spaceComplexity, ['O(1)', 'O(log n)', 'O(n)']);
+      grid.appendChild(timeField.field);
+      grid.appendChild(spaceField.field);
+      panel.appendChild(grid);
+
+      const notesField = document.createElement('div');
+      notesField.className = 'inline-note-field';
+      const notesLbl = document.createElement('span');
+      notesLbl.className = 'inline-note-label';
+      notesLbl.textContent = 'Notes';
+      const notesArea = document.createElement('textarea');
+      notesArea.className = 'input inline-note-textarea';
+      notesArea.placeholder = 'Key insight, edge cases, or pattern...';
+      notesArea.value = existingNotes.notes || '';
+      notesField.appendChild(notesLbl);
+      notesField.appendChild(notesArea);
+      panel.appendChild(notesField);
+
+      const footer = document.createElement('div');
+      footer.className = 'inline-note-footer';
+
+      const statusEl = document.createElement('span');
+      statusEl.className = 'inline-note-status';
+      statusEl.setAttribute('aria-live', 'polite');
+
+      const actions = document.createElement('div');
+      actions.className = 'inline-note-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost btn-xs';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        openNoteFolderPath = '';
+        renderHistory();
+      });
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn-primary btn-xs';
+      saveBtn.textContent = 'Save Note';
+
+      const saveInlineNote = async () => {
+        const tc = timeField.input.value.trim();
+        const sc = spaceField.input.value.trim();
+        const nt = notesArea.value.trim();
+        if (!tc && !sc && !nt) {
+          statusEl.textContent = 'Enter complexity or notes first.';
+          return;
+        }
+        statusEl.textContent = '';
+        saveBtn.disabled = true;
+        saveBtn.classList.add('is-loading');
+        saveBtn.textContent = 'Saving…';
+        try {
+          const res = await sendBg(MESSAGE_TYPES.UPDATE_NOTE, {
+            folderPath: itemFolderPath,
+            timeComplexity: tc,
+            spaceComplexity: sc,
+            notes: nt,
+          });
+          if (res?.ok) {
+            openNoteFolderPath = '';
+            await loadState();
+          } else {
+            statusEl.textContent = res?.error || 'Could not save note.';
+          }
+        } finally {
+          if (saveBtn.isConnected) {
+            saveBtn.disabled = false;
+            saveBtn.classList.remove('is-loading');
+            saveBtn.textContent = 'Save Note';
+          }
+        }
+      };
+
+      saveBtn.addEventListener('click', saveInlineNote);
+      panel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          openNoteFolderPath = '';
+          renderHistory();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          saveInlineNote();
+        }
+      });
+
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
+      footer.appendChild(statusEl);
+      footer.appendChild(actions);
+      panel.appendChild(footer);
+      card.appendChild(panel);
+    }
+
     els.historyList.appendChild(card);
   }
 }
@@ -787,6 +974,12 @@ els.quickAutoPush.addEventListener('change', async () => {
 
 els.quickFloatingBtn.addEventListener('change', async () => {
   await sendBg(MESSAGE_TYPES.SAVE_CONFIG, { showFloatingButton: els.quickFloatingBtn.checked });
+});
+
+// History quick search
+els.historySearch?.addEventListener('input', () => {
+  searchQuery = els.historySearch.value || '';
+  renderHistory();
 });
 
 // Platform & Review filter chips
