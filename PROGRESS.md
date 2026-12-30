@@ -6,9 +6,9 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v2.0.0` (Milestones 1-7 Shipped) | https://github.com/realksm/codesync |
+| **Current Release** | `v2.0.1` (UI/UX Polish + Smart PAT Auto-Detect) | https://github.com/realksm/codesync |
 | **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
-| **Automated Tests** | 56 / 56 passing | `npm test` across 7 suites (zero external dependencies) |
+| **Automated Tests** | 64 / 64 passing | `npm test` across 7 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
@@ -56,6 +56,13 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] **Milestone 6 — 10 Active Platforms & Per-Platform Toggles**: Added **AtCoder**, **CSES**, and **Code360 / Coding Ninjas** adapters (`src/platforms/{atcoder,cses,code360}/*`) and monochrome SVG logos (`src/assets/logos/{atcoder,cses,code360}.svg`), bringing the active roster to 10 platforms, plus `disabledPlatforms` enforcement across Settings, Popup, widget dock, and `sync-engine.js`.
 - [x] **Milestone 7 — Chrome Web Store Launch Readiness**: Added `PRIVACY.md` and zero-dependency release packager (`scripts/package-extension.mjs`, `npm run package` -> `dist/codesync-v2.0.0.zip`). Brand rename is intentionally held pending the user's choice of name.
 - [x] Expanded automated test suite to **56 / 56 passing** across 7 test files; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
+
+### v2.0.1 — Smart Fine-Grained PAT Auto-Selection & UI/UX Polish (2026-12-30)
+- [x] **Smart Fine-Grained PAT Detection**: Added non-mutating write-access probing (`POST /git/refs` with all-zero SHA) in `src/background/github-client.js` to auto-select a single scoped repository (public, private, or empty), plus `Fine-grained PAT` vs `Classic PAT` detection, live staged verification feedback (`Checking repos…`), Classic PAT missing-`repo` scope warnings, and actionable `Contents: Read and write` callouts.
+- [x] **Onboarding Polish**: Added sticky bottom Save bar with unsaved indicator, 1-click **Save & Finish** banner action on sole-repo detection, collapsible PAT input (**Change Token**) once connected, hidden **Create New Repo** tab on single-repo PATs, clickable progress header anchors, and a compact platform switcher inside the **Git Commit Preview** card (removing the duplicate 10-row sidebar list).
+- [x] **Popup Density Polish**: Auto-collapses **Due for Review** when `0 due`, combines quick toggles (`Auto-Push` / `Push Dock`) into a compact side-by-side strip, and hides disabled platforms from the filter chip bar.
+- [x] **In-Page Floating Dock & Note Popover**: Unified the floating dock into a compact segmented monochrome pill, added 1-click Big-O preset chips (`O(1)`, `O(log n)`, `O(n)`, `O(n log n)`, `O(n²)`) + `Ctrl+Enter · Esc` shortcut hint, and replaced the placeholder TakeUForward icon with the official TakeUForward icon mark.
+- [x] **Reliability**: Fixed MV3 origin-only `web_accessible_resources` match patterns and bypassed Chrome HTTP cache (`cache: 'no-store'`) + hardened 422 recovery for rapid commits and Save Note updates (**64 / 64** tests passing, **`100/100 A+`** Tastemaker score).
 
 ---
 

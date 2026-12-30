@@ -29,11 +29,11 @@
 
         <div class="header-right">
           <nav class="step-track" aria-label="Setup progress">
-            <span class="track-step" id="track-step-1"><span class="track-idx">01</span> Auth</span>
+            <a class="track-step" id="track-step-1" href="#step-1-card"><span class="track-idx">01</span> Auth</a>
             <span class="track-sep" aria-hidden="true">/</span>
-            <span class="track-step" id="track-step-2"><span class="track-idx">02</span> Repo</span>
+            <a class="track-step" id="track-step-2" href="#repo-section"><span class="track-idx">02</span> Repo</a>
             <span class="track-sep" aria-hidden="true">/</span>
-            <span class="track-step" id="track-step-3"><span class="track-idx">03</span> Sync</span>
+            <a class="track-step" id="track-step-3" href="#step-3-card"><span class="track-idx">03</span> Sync</a>
           </nav>
 
           <div class="status-pill" id="connection-pill" role="status" aria-live="polite">
@@ -51,20 +51,25 @@
     <main id="main" class="container">
       <div id="global-banner" class="banner hidden" role="status" aria-live="polite">
         <span id="global-banner-text"></span>
-        <a
-          id="global-banner-link"
-          class="btn btn-sm btn-primary hidden"
-          href="https://leetcode.com/problemset/"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Open <span translate="no">LeetCode</span> ↗</a
-        >
+        <div class="banner-actions">
+          <button type="button" id="global-banner-save-btn" class="btn btn-sm btn-primary hidden">
+            Save &amp; Finish
+          </button>
+          <a
+            id="global-banner-link"
+            class="btn btn-sm btn-primary hidden"
+            href="https://leetcode.com/problemset/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Open <span translate="no">LeetCode</span> ↗</a
+          >
+        </div>
       </div>
 
       <div class="layout">
         <div class="stack">
           <!-- Step 1: GitHub Token -->
-          <section class="card" aria-labelledby="step-1-heading">
+          <section class="card" id="step-1-card" aria-labelledby="step-1-heading">
             <div class="card-header">
               <span class="step-num" aria-hidden="true">01</span>
               <h2 id="step-1-heading" class="card-title">Connect GitHub Account</h2>
@@ -93,11 +98,15 @@
                   alt=""
                 />
                 <div class="min-w-0">
-                  <div class="account-name" id="account-name" translate="no">@user</div>
+                  <div class="account-name-row">
+                    <div class="account-name" id="account-name" translate="no">@user</div>
+                    <span id="account-token-type" class="badge badge-neutral hidden">Fine-grained PAT</span>
+                  </div>
                   <div class="account-meta" id="account-token-preview" translate="no">ghp_••••••</div>
                 </div>
               </div>
               <div id="disconnect-controls" class="confirm-inline">
+                <button type="button" id="change-token-btn" class="btn btn-sm btn-secondary">Change Token</button>
                 <button type="button" id="disconnect-btn" class="btn btn-sm btn-danger-ghost">Disconnect</button>
                 <button type="button" id="disconnect-confirm-btn" class="btn btn-sm btn-danger hidden">
                   Confirm Disconnect?
@@ -108,7 +117,7 @@
               </div>
             </div>
 
-            <div class="field">
+            <div class="field" id="token-input-group">
               <label class="label" for="token-input">
                 <span>GitHub Personal Access Token (PAT)</span>
               </label>
@@ -164,7 +173,7 @@
               Select an existing repository or initialize a private one, then configure your folder structure.
             </p>
 
-            <div class="tabs" role="tablist" aria-label="Repository selection mode">
+            <div class="tabs" id="repo-tabs" role="tablist" aria-label="Repository selection mode">
               <button
                 type="button"
                 class="tab-btn active"
@@ -186,6 +195,20 @@
               >
                 Create New Repo
               </button>
+            </div>
+
+            <div id="repo-access-callout" class="access-callout hidden" role="alert">
+              <div class="access-callout-body">
+                <strong>Write access required:</strong> On GitHub, edit this fine-grained token and set
+                <strong>Repository access</strong> + <strong>Contents: Read and write</strong>, then click Refresh.
+              </div>
+              <a
+                class="btn btn-xs btn-secondary"
+                href="https://github.com/settings/personal-access-tokens"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Edit Token ↗</a
+              >
             </div>
 
             <!-- Panel: Existing Repo -->
@@ -359,7 +382,7 @@
           </section>
 
           <!-- Step 3: Sync Preferences -->
-          <section class="card" aria-labelledby="step-3-heading">
+          <section class="card" id="step-3-card" aria-labelledby="step-3-heading">
             <div class="card-header">
               <span class="step-num" aria-hidden="true">03</span>
               <h2 id="step-3-heading" class="card-title">Sync Preferences</h2>
@@ -569,8 +592,11 @@
             </div>
           </section>
 
-          <div class="save-bar">
-            <span class="hint mono-summary" id="selected-repo-summary" translate="no">No repository selected yet.</span>
+          <div class="save-bar" id="save-bar">
+            <div class="save-bar-meta">
+              <span class="dirty-dot hidden" id="dirty-dot" aria-hidden="true"></span>
+              <span class="hint mono-summary" id="selected-repo-summary" translate="no">No repository selected yet.</span>
+            </div>
             <button type="button" id="save-config-btn" class="btn btn-primary">Save Configuration</button>
           </div>
 
@@ -649,99 +675,65 @@
           </section>
         </div>
 
-        <!-- Sidebar: Live Git Commit Terminal Preview & Brand-Logo Platform Picker -->
-        <aside class="stack sticky-side" aria-label="Git commit preview and supported platforms">
+        <!-- Sidebar: Live Git Commit Terminal Preview with Compact Platform Switcher -->
+        <aside class="stack sticky-side" aria-label="Git commit preview">
           <div class="terminal-card">
             <div class="terminal-bar">
               <span class="terminal-title" translate="no">git commit preview</span>
               <span class="terminal-branch" id="preview-branch-pill" translate="no">main</span>
             </div>
+            <div class="preview-platform-bar">
+              <div class="preview-platform-head">
+                <span class="preview-platform-label">Preview platform</span>
+                <span class="preview-platform-badge" id="sidebar-platforms-badge">10 Active</span>
+              </div>
+              <div class="preview-platform-pills" id="platform-preview-list" role="listbox" aria-label="Preview platform">
+                <button type="button" class="platform-pill active" data-platform="LeetCode" data-platform-id="leetcode" aria-selected="true" title="LeetCode (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">LC</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="GeeksforGeeks" data-platform-id="geeksforgeeks" aria-selected="false" title="GeeksforGeeks (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">GFG</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="Codeforces" data-platform-id="codeforces" aria-selected="false" title="Codeforces (Live Verdict)">
+                  <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">CF</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="HackerRank" data-platform-id="hackerrank" aria-selected="false" title="HackerRank (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">HR</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="CodeChef" data-platform-id="codechef" aria-selected="false" title="CodeChef (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">CC</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="NeetCode" data-platform-id="neetcode" aria-selected="false" title="NeetCode (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">NC</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="TakeUForward" data-platform-id="takeuforward" aria-selected="false" title="TakeUForward (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">TUF</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="AtCoder" data-platform-id="atcoder" aria-selected="false" title="AtCoder (Live Verdict)">
+                  <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">AC</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="CSES" data-platform-id="cses" aria-selected="false" title="CSES (Live Verdict)">
+                  <img class="logo-adaptive" src="../assets/logos/cses.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">CSES</span>
+                </button>
+                <button type="button" class="platform-pill" data-platform="Code360" data-platform-id="code360" aria-selected="false" title="Code360 (Auto + Manual)">
+                  <img class="logo-adaptive" src="../assets/logos/code360.svg" width="13" height="13" alt="" aria-hidden="true" />
+                  <span translate="no">C360</span>
+                </button>
+              </div>
+            </div>
             <div class="preview-tree" id="preview-tree" translate="no"></div>
             <div class="commit-block">
               <div class="commit-label">COMMIT MESSAGE</div>
               <div class="commit-preview" id="commit-preview" translate="no"></div>
-            </div>
-          </div>
-
-          <div class="card compact-card">
-            <div class="platforms-head">
-              <h3 class="card-title">Supported Platforms</h3>
-              <span class="badge badge-accent" id="sidebar-platforms-badge">10 Active</span>
-            </div>
-            <p class="card-desc compact-desc">
-              Click any platform to inspect its live folder path and commit output.
-            </p>
-            <div class="platform-list" id="platform-preview-list" role="listbox" aria-label="Preview platform">
-              <button type="button" class="platform-item active" data-platform="LeetCode" data-platform-id="leetcode" aria-selected="true">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">LeetCode</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="GeeksforGeeks" data-platform-id="geeksforgeeks" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">GeeksforGeeks</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="Codeforces" data-platform-id="codeforces" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">Codeforces</span>
-                </span>
-                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="HackerRank" data-platform-id="hackerrank" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">HackerRank</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="CodeChef" data-platform-id="codechef" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">CodeChef</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="NeetCode" data-platform-id="neetcode" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">NeetCode</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="TakeUForward" data-platform-id="takeuforward" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">TakeUForward</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="AtCoder" data-platform-id="atcoder" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">AtCoder</span>
-                </span>
-                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="CSES" data-platform-id="cses" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/cses.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">CSES</span>
-                </span>
-                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
-              </button>
-              <button type="button" class="platform-item" data-platform="Code360" data-platform-id="code360" aria-selected="false">
-                <span class="platform-brand">
-                  <img class="logo-adaptive" src="../assets/logos/code360.svg" width="16" height="16" alt="" aria-hidden="true" />
-                  <span translate="no">Code360</span>
-                </span>
-                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
-              </button>
             </div>
           </div>
         </aside>

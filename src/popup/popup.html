@@ -183,27 +183,27 @@
         </section>
 
         <!-- Spaced-Repetition Due for Review Queue -->
-        <section class="review-card" aria-label="Spaced-repetition review queue">
+        <section id="review-card" class="review-card hidden" aria-label="Spaced-repetition review queue">
           <div class="review-head">
             <div class="review-head-left">
               <h2 class="section-title">Due for Review</h2>
               <span id="review-due-pill" class="due-pill" aria-live="polite">0 due</span>
             </div>
-            <span class="review-schedule-hint" title="Spaced-repetition intervals">3d / 7d / 14d / 30d</span>
+            <span id="review-schedule-hint" class="review-schedule-hint" title="Spaced-repetition intervals">3d / 7d / 14d / 30d</span>
           </div>
           <div id="review-queue-list" class="review-queue-list" aria-live="polite"></div>
         </section>
 
         <section class="toggles-card" aria-label="Quick sync settings">
-          <label class="toggle-row" for="quick-auto-push">
-            <span>Auto-Push on Accepted</span>
+          <label class="toggle-cell" for="quick-auto-push" title="Auto-Push on Accepted Submissions">
+            <span class="toggle-cell-label">Auto-Push</span>
             <span class="switch">
               <input type="checkbox" id="quick-auto-push" name="quickAutoPush" />
               <span class="slider" aria-hidden="true"></span>
             </span>
           </label>
-          <label class="toggle-row" for="quick-floating-btn">
-            <span>Show Floating Push Dock</span>
+          <label class="toggle-cell" for="quick-floating-btn" title="Show Floating Push Dock on problem pages">
+            <span class="toggle-cell-label">Push Dock</span>
             <span class="switch">
               <input type="checkbox" id="quick-floating-btn" name="quickFloatingBtn" />
               <span class="slider" aria-hidden="true"></span>

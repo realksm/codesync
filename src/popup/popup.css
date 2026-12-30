@@ -605,29 +605,52 @@ body {
   cursor: not-allowed;
 }
 
-/* Quick Toggles */
+.review-card.is-compact {
+  padding: var(--space-2) var(--space-3);
+  gap: 0;
+}
+
+.review-card.is-compact .review-queue-list {
+  display: none;
+}
+
+/* Quick Toggles (compact side-by-side strip) */
 .toggles-card {
-  background: var(--bg-surface);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 2px var(--space-3);
+  overflow: hidden;
   box-shadow: var(--shadow-card);
 }
 
-.toggle-row {
+.toggle-cell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) 0;
-  font-size: 12.5px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-surface);
+  font-size: 12px;
   font-weight: 500;
-  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color var(--duration-press) var(--ease-out);
 }
 
-.toggle-row:last-child {
-  border-bottom: none;
+@media (hover: hover) and (pointer: fine) {
+  .toggle-cell:hover {
+    background: var(--bg-elevated);
+  }
+}
+
+.toggle-cell-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Recent Sync History & Icon-Backed Filter Chips */

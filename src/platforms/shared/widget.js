@@ -361,8 +361,44 @@
           .cs-note-footer {
             display: flex;
             align-items: center;
-            justify-content: flex-end;
+            justify-content: space-between;
             gap: 8px;
+          }
+          .cs-note-hint {
+            font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10px;
+            color: var(--cs-muted);
+          }
+          .cs-note-footer-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+          }
+          .cs-bigo-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 2px;
+          }
+          .cs-bigo-chip {
+            appearance: none;
+            background: var(--cs-surface-elevated);
+            color: var(--cs-muted);
+            border: 1px solid var(--cs-border);
+            border-radius: var(--cs-radius-sm);
+            padding: 2px 5px;
+            font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10px;
+            font-weight: 500;
+            line-height: 1.25;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 120ms var(--cs-ease-out), border-color 120ms var(--cs-ease-out), color 120ms var(--cs-ease-out);
+          }
+          .cs-bigo-chip.active {
+            background: var(--cs-accent);
+            color: var(--cs-on-primary);
+            border-color: var(--cs-accent);
           }
           .cs-btn-ghost,
           .cs-btn-primary {
@@ -394,40 +430,46 @@
           .cs-dock {
             pointer-events: auto;
             display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            align-items: stretch;
+            background: var(--cs-bg);
+            border: 1px solid var(--cs-border);
+            border-radius: var(--cs-radius-lg);
+            box-shadow: var(--cs-shadow-float);
+            backdrop-filter: blur(10px);
+            overflow: hidden;
+            transition: border-color 140ms var(--cs-ease-out);
           }
           .cs-dock.hidden { display: none; }
           .cs-dock-actions {
             display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            align-items: stretch;
           }
           .cs-dock-actions.hidden { display: none; }
           .cs-dock-btn {
             appearance: none;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            background: var(--cs-bg);
-            color: var(--cs-text);
-            border: 1px solid var(--cs-border);
-            border-radius: var(--cs-radius-lg);
-            padding: 9px 11px;
+            gap: 4px;
+            background: transparent;
+            color: var(--cs-muted);
+            border: none;
+            border-right: 1px solid var(--cs-border);
+            padding: 8px 10px;
             font-family: inherit;
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 600;
             letter-spacing: -0.01em;
+            white-space: nowrap;
             cursor: pointer;
             touch-action: manipulation;
-            box-shadow: var(--cs-shadow-float);
-            backdrop-filter: blur(10px);
-            transition: transform 120ms var(--cs-ease-out), border-color 120ms var(--cs-ease-out), background-color 120ms var(--cs-ease-out), color 120ms var(--cs-ease-out);
+            transition: background-color 120ms var(--cs-ease-out), color 120ms var(--cs-ease-out);
+          }
+          .cs-dock-btn.has-note {
+            color: var(--cs-text);
           }
           .cs-dock-btn.active {
             background: var(--cs-accent);
             color: var(--cs-on-primary);
-            border-color: var(--cs-accent);
           }
           .cs-dock-btn:disabled {
             opacity: 0.65;
@@ -437,21 +479,18 @@
             appearance: none;
             display: inline-flex;
             align-items: center;
-            gap: 9px;
-            background: var(--cs-bg);
+            gap: 8px;
+            background: transparent;
             color: var(--cs-text);
-            border: 1px solid var(--cs-border);
-            border-radius: var(--cs-radius-lg);
-            padding: 8px 13px 8px 11px;
+            border: none;
+            padding: 7px 12px 7px 10px;
             font-family: inherit;
-            font-size: 12.5px;
+            font-size: 12px;
             font-weight: 600;
             letter-spacing: -0.01em;
             cursor: pointer;
             touch-action: manipulation;
-            box-shadow: var(--cs-shadow-float);
-            backdrop-filter: blur(10px);
-            transition: transform 140ms var(--cs-ease-out), border-color 140ms var(--cs-ease-out);
+            transition: background-color 140ms var(--cs-ease-out);
           }
           @media (hover: hover) and (pointer: fine) {
             .cs-link-btn:hover {
@@ -469,14 +508,29 @@
               background: #242424;
               border-color: var(--cs-border-strong);
             }
+            .cs-bigo-chip:hover {
+              color: var(--cs-text);
+              border-color: var(--cs-border-strong);
+            }
+            .cs-bigo-chip.active:hover {
+              color: var(--cs-on-primary);
+              border-color: var(--cs-accent);
+            }
             .cs-close:hover {
               color: var(--cs-text);
               background: var(--cs-accent-soft);
             }
+            .cs-dock:hover {
+              border-color: var(--cs-border-strong);
+            }
             .cs-pill:hover,
             .cs-dock-btn:hover {
-              transform: translateY(-1px);
-              border-color: var(--cs-accent);
+              background: var(--cs-accent-soft);
+              color: var(--cs-text);
+            }
+            .cs-dock-btn.active:hover {
+              background: #e5e5e5;
+              color: var(--cs-on-primary);
             }
           }
           .cs-pill:disabled { opacity: 0.72; cursor: wait; }
@@ -540,14 +594,27 @@
               <button class="cs-close" id="cs-note-close" type="button" aria-label="Close note editor">×</button>
             </div>
             <div class="cs-note-row">
-              <label class="cs-field">
-                <span class="cs-label">Time</span>
+              <div class="cs-field">
+                <label class="cs-label" for="cs-note-time">Time</label>
                 <input class="cs-input" id="cs-note-time" type="text" placeholder="O(n)" autocomplete="off" />
-              </label>
-              <label class="cs-field">
-                <span class="cs-label">Space</span>
+                <div class="cs-bigo-row" data-target="time" role="group" aria-label="Time complexity presets">
+                  <button class="cs-bigo-chip" type="button" data-val="O(1)">O(1)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(log n)">O(log n)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(n)">O(n)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(n log n)">O(n log n)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(n²)">O(n²)</button>
+                </div>
+              </div>
+              <div class="cs-field">
+                <label class="cs-label" for="cs-note-space">Space</label>
                 <input class="cs-input" id="cs-note-space" type="text" placeholder="O(1)" autocomplete="off" />
-              </label>
+                <div class="cs-bigo-row" data-target="space" role="group" aria-label="Space complexity presets">
+                  <button class="cs-bigo-chip" type="button" data-val="O(1)">O(1)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(log n)">O(log n)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(n)">O(n)</button>
+                  <button class="cs-bigo-chip" type="button" data-val="O(n²)">O(n²)</button>
+                </div>
+              </div>
             </div>
             <label class="cs-field">
               <span class="cs-label">Notes</span>
@@ -555,14 +622,17 @@
             </label>
             <div class="cs-note-status" id="cs-note-status" role="status" aria-live="polite"></div>
             <div class="cs-note-footer">
-              <button class="cs-btn-ghost" id="cs-note-cancel" type="button">Cancel</button>
-              <button class="cs-btn-primary" id="cs-note-save" type="button">Save Note</button>
+              <span class="cs-note-hint">Ctrl+Enter · Esc</span>
+              <div class="cs-note-footer-actions">
+                <button class="cs-btn-ghost" id="cs-note-cancel" type="button">Cancel</button>
+                <button class="cs-btn-primary" id="cs-note-save" type="button">Save Note</button>
+              </div>
             </div>
           </div>
           <div class="cs-dock" id="cs-dock">
             <div class="cs-dock-actions hidden" id="cs-dock-actions">
-              <button class="cs-dock-btn" id="cs-note-btn" type="button" title="Add or edit approach notes" aria-expanded="false">Add Note</button>
-              <button class="cs-dock-btn" id="cs-review-btn" type="button" title="Flag for spaced-repetition review" aria-pressed="false">Flag for Review</button>
+              <button class="cs-dock-btn" id="cs-note-btn" type="button" title="Add or edit approach notes" aria-expanded="false">Note</button>
+              <button class="cs-dock-btn" id="cs-review-btn" type="button" title="Flag for spaced-repetition review" aria-pressed="false">Flag</button>
             </div>
             <button class="cs-pill" id="cs-push-btn" type="button" title="Auto-pushes on Accepted, or click to push manually">
               <span class="cs-dot" id="cs-dot" aria-hidden="true"></span>
@@ -619,6 +689,23 @@
       noteCancelBtnEl.addEventListener('click', closeNotePopover);
       noteSaveBtnEl.addEventListener('click', handleSaveNote);
 
+      notePopoverEl.addEventListener('click', (event) => {
+        const chip = event.target instanceof Element ? event.target.closest('.cs-bigo-chip') : null;
+        if (!chip) return;
+        const row = chip.closest('.cs-bigo-row');
+        const target = row?.getAttribute('data-target');
+        const val = chip.getAttribute('data-val') || '';
+        if (target === 'time' && noteTimeInputEl) {
+          noteTimeInputEl.value = val;
+        } else if (target === 'space' && noteSpaceInputEl) {
+          noteSpaceInputEl.value = val;
+        }
+        syncBigoChipStates();
+      });
+
+      noteTimeInputEl.addEventListener('input', syncBigoChipStates);
+      noteSpaceInputEl.addEventListener('input', syncBigoChipStates);
+
       notePopoverEl.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -631,6 +718,18 @@
       });
 
       renderDock();
+    }
+
+    function syncBigoChipStates() {
+      if (!notePopoverEl) return;
+      const tVal = (noteTimeInputEl?.value || '').trim();
+      const sVal = (noteSpaceInputEl?.value || '').trim();
+      for (const chip of notePopoverEl.querySelectorAll('.cs-bigo-chip')) {
+        const target = chip.closest('.cs-bigo-row')?.getAttribute('data-target');
+        const val = chip.getAttribute('data-val') || '';
+        const isMatch = target === 'time' ? tVal === val : sVal === val;
+        chip.classList.toggle('active', isMatch);
+      }
     }
 
     function openNotePopover() {
@@ -647,6 +746,7 @@
       noteTextareaEl.value = existing.notes || '';
       noteStatusEl.textContent = '';
       noteStatusEl.className = 'cs-note-status';
+      syncBigoChipStates();
 
       isNotePopoverOpen = true;
       notePopoverEl.classList.remove('hidden');
@@ -776,13 +876,18 @@
       }
 
       if (showSyncedActions && noteBtnEl && reviewBtnEl) {
-        const hasNotes = hasApproachNotes(currentSyncedEntry.approachNotes);
-        noteBtnEl.textContent = hasNotes ? 'Edit Note' : 'Add Note';
+        const notesObj = currentSyncedEntry.approachNotes;
+        const hasNotes = hasApproachNotes(notesObj);
+        const timeLabel = String(notesObj?.timeComplexity || '').trim();
+        noteBtnEl.textContent = hasNotes ? (timeLabel ? `Note · ${timeLabel}` : 'Edit Note') : 'Note';
+        noteBtnEl.classList.toggle('has-note', hasNotes);
+        noteBtnEl.title = hasNotes ? 'Edit approach & complexity notes' : 'Add approach & complexity notes';
 
         const isFlagged = Boolean(currentSyncedEntry.review && !currentSyncedEntry.review.mastered);
-        reviewBtnEl.textContent = isFlagged ? 'Flagged' : 'Flag for Review';
+        reviewBtnEl.textContent = isFlagged ? 'Flagged' : 'Flag';
         reviewBtnEl.classList.toggle('active', isFlagged);
         reviewBtnEl.setAttribute('aria-pressed', String(isFlagged));
+        reviewBtnEl.title = isFlagged ? 'Flagged for spaced-repetition review' : 'Flag for spaced-repetition review';
       } else {
         closeNotePopover();
       }

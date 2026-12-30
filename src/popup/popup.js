@@ -64,7 +64,9 @@ const els = {
   heatmapActiveDays: document.getElementById('heatmap-active-days'),
   heatmapDetail: document.getElementById('heatmap-detail'),
 
+  reviewCard: document.getElementById('review-card'),
   reviewDuePill: document.getElementById('review-due-pill'),
+  reviewScheduleHint: document.getElementById('review-schedule-hint'),
   reviewQueueList: document.getElementById('review-queue-list'),
   filterDueCount: document.getElementById('filter-due-count'),
 
@@ -318,14 +320,23 @@ function renderPlatformFooterAndChips(disabledPlatforms) {
   els.footerPlatformCount.textContent = `${activeCount} ${activeCount === 1 ? 'Platform' : 'Platforms'} Active`;
   els.footerStatusDot.classList.toggle('muted', activeCount === 0);
 
+  let activeChipHidden = false;
   for (const chip of els.platformFilterBar.querySelectorAll('.filter-chip[data-platform-id]')) {
     const platformId = chip.getAttribute('data-platform-id') || '';
     const isDisabled = disabledSet.has(platformId);
+    chip.classList.toggle('hidden', isDisabled);
     chip.classList.toggle('is-disabled-platform', isDisabled);
-    if (isDisabled) {
-      chip.setAttribute('title', `${chip.getAttribute('data-filter') || platformId} is disabled in Settings`);
-    } else {
-      chip.removeAttribute('title');
+    if (isDisabled && chip.classList.contains('active')) {
+      activeChipHidden = true;
+    }
+  }
+
+  if (activeChipHidden) {
+    activeFilter = 'all';
+    for (const c of els.platformFilterBar.querySelectorAll('.filter-chip')) {
+      const isAll = c.getAttribute('data-filter') === 'all';
+      c.classList.toggle('active', isAll);
+      c.setAttribute('aria-pressed', String(isAll));
     }
   }
 }
@@ -381,18 +392,27 @@ function renderReviewQueue() {
 
   els.reviewQueueList.innerHTML = '';
 
-  if (dueNow.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'review-empty';
-    if (upcoming.length > 0) {
-      const nextItem = upcoming[0];
-      const nextLabel = formatReviewDueLabel(nextItem, now);
-      empty.textContent = `All caught up. Next review ${nextLabel.toLowerCase()} (${upcoming.length} flagged).`;
-    } else {
-      empty.textContent = 'Flag any synced problem below to queue 3d / 7d / 14d / 30d reviews.';
-    }
-    els.reviewQueueList.appendChild(empty);
+  if (dueNow.length === 0 && upcoming.length === 0) {
+    els.reviewCard?.classList.add('hidden');
+    els.reviewCard?.classList.remove('is-compact');
     return;
+  }
+
+  els.reviewCard?.classList.remove('hidden');
+
+  if (dueNow.length === 0) {
+    els.reviewCard?.classList.add('is-compact');
+    const nextItem = upcoming[0];
+    const nextLabel = formatReviewDueLabel(nextItem, now);
+    if (els.reviewScheduleHint) {
+      els.reviewScheduleHint.textContent = `Next ${nextLabel.toLowerCase()} (${upcoming.length} flagged)`;
+    }
+    return;
+  }
+
+  els.reviewCard?.classList.remove('is-compact');
+  if (els.reviewScheduleHint) {
+    els.reviewScheduleHint.textContent = '3d / 7d / 14d / 30d';
   }
 
   const visibleDue = showAllDue ? dueNow : dueNow.slice(0, 5);

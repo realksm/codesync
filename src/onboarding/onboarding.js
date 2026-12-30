@@ -130,21 +130,27 @@ const els = {
   connectionPillText: document.getElementById('connection-pill-text'),
   globalBanner: document.getElementById('global-banner'),
   globalBannerText: document.getElementById('global-banner-text'),
+  globalBannerSaveBtn: document.getElementById('global-banner-save-btn'),
   globalBannerLink: document.getElementById('global-banner-link'),
 
   connectedAccountBar: document.getElementById('connected-account-bar'),
   accountAvatar: document.getElementById('account-avatar'),
   accountName: document.getElementById('account-name'),
+  accountTokenType: document.getElementById('account-token-type'),
   accountTokenPreview: document.getElementById('account-token-preview'),
+  changeTokenBtn: document.getElementById('change-token-btn'),
   disconnectBtn: document.getElementById('disconnect-btn'),
   disconnectConfirmBtn: document.getElementById('disconnect-confirm-btn'),
   disconnectCancelBtn: document.getElementById('disconnect-cancel-btn'),
 
+  tokenInputGroup: document.getElementById('token-input-group'),
   tokenInput: document.getElementById('token-input'),
   tokenError: document.getElementById('token-error'),
   toggleTokenBtn: document.getElementById('toggle-token-btn'),
   verifyTokenBtn: document.getElementById('verify-token-btn'),
 
+  repoTabs: document.getElementById('repo-tabs'),
+  repoAccessCallout: document.getElementById('repo-access-callout'),
   tabExisting: document.getElementById('tab-existing'),
   tabCreate: document.getElementById('tab-create'),
   panelExisting: document.getElementById('panel-existing'),
@@ -185,6 +191,8 @@ const els = {
   enabledPlatformsBadge: document.getElementById('enabled-platforms-badge'),
   sidebarPlatformsBadge: document.getElementById('sidebar-platforms-badge'),
 
+  saveBar: document.getElementById('save-bar'),
+  dirtyDot: document.getElementById('dirty-dot'),
   selectedRepoSummary: document.getElementById('selected-repo-summary'),
   saveConfigBtn: document.getElementById('save-config-btn'),
 
@@ -217,10 +225,13 @@ const els = {
 const state = {
   hasSavedToken: false,
   pendingToken: '',
+  tokenType: '',
+  editingToken: false,
   username: '',
   avatarUrl: '',
   tokenPreview: '',
   repos: [],
+  writeAccess: 'unchecked',
   selectedOwner: '',
   selectedRepo: '',
   branch: 'main',
@@ -249,14 +260,16 @@ function sendBg(type, payload = {}) {
   });
 }
 
-function showBanner(type, message, showLeetCodeLink = false) {
+function showBanner(type, message, { showLeetCodeLink = false, showSaveAction = false } = {}) {
   els.globalBanner.className = `banner ${type}`;
   els.globalBannerText.textContent = message;
   els.globalBannerLink.classList.toggle('hidden', !showLeetCodeLink);
+  els.globalBannerSaveBtn?.classList.toggle('hidden', !showSaveAction);
 }
 
 function hideBanner() {
   els.globalBanner.classList.add('hidden');
+  els.globalBannerSaveBtn?.classList.add('hidden');
 }
 
 function setFieldError(inputEl, errorEl, message) {
@@ -278,8 +291,26 @@ function clearAllFieldErrors() {
   setFieldError(els.newRepoName, els.newRepoError, '');
 }
 
+function syncDirtyUI() {
+  els.saveBar?.classList.toggle('is-dirty', state.isDirty);
+  els.dirtyDot?.classList.toggle('hidden', !state.isDirty);
+}
+
 function markDirty() {
   state.isDirty = true;
+  syncDirtyUI();
+}
+
+function syncBackfillAvailability() {
+  const configured = Boolean(state.hasSavedToken && state.selectedOwner && state.selectedRepo);
+  const phase = String(state.backfillStatus?.status || 'idle').toLowerCase();
+  const isActive = phase === 'running' || phase === 'paused';
+  if (els.backfillStartBtn && !isActive) {
+    els.backfillStartBtn.disabled = !configured;
+    els.backfillStartBtn.title = configured
+      ? ''
+      : 'Save your repository configuration above to enable LeetCode backfill.';
+  }
 }
 
 function getEffectiveTokenPayload() {
@@ -320,14 +351,32 @@ function resetDisconnectConfirm() {
 
 function updateAccountBar() {
   resetDisconnectConfirm();
-  if (state.username && (state.hasSavedToken || state.pendingToken)) {
+  const isConnected = Boolean(state.username && (state.hasSavedToken || state.pendingToken));
+  if (isConnected) {
     els.connectedAccountBar.classList.remove('hidden');
     els.accountName.textContent = `@${state.username}`;
     els.accountAvatar.src = state.avatarUrl || '../../icons/icon48.png';
     els.accountTokenPreview.textContent =
       state.tokenPreview || (state.pendingToken ? 'Token verified (unsaved)' : 'Token saved');
+    if (els.accountTokenType) {
+      const label =
+        state.tokenType === 'fine-grained'
+          ? 'Fine-grained PAT'
+          : state.tokenType === 'classic'
+            ? 'Classic PAT'
+            : '';
+      els.accountTokenType.textContent = label;
+      els.accountTokenType.classList.toggle('hidden', !label);
+    }
+    const showInput = !state.hasSavedToken || state.editingToken;
+    els.tokenInputGroup?.classList.toggle('hidden', !showInput);
+    if (els.changeTokenBtn) {
+      els.changeTokenBtn.textContent = showInput ? 'Hide Input' : 'Change Token';
+      els.changeTokenBtn.classList.toggle('hidden', !state.hasSavedToken);
+    }
   } else {
     els.connectedAccountBar.classList.add('hidden');
+    els.tokenInputGroup?.classList.remove('hidden');
   }
 }
 
@@ -379,16 +428,11 @@ function syncPlatformToggleUI() {
   }
 
   if (els.platformPreviewList) {
-    for (const item of els.platformPreviewList.querySelectorAll('.platform-item')) {
+    for (const item of els.platformPreviewList.querySelectorAll('.platform-pill')) {
       const id = item.getAttribute('data-platform-id');
       if (!id) continue;
       const isDisabled = state.disabledPlatforms.has(id);
       item.classList.toggle('is-disabled', isDisabled);
-      const stateEl = item.querySelector('.platform-state');
-      if (stateEl) {
-        const defaultLabel = stateEl.getAttribute('data-default-state') || 'Auto + Manual';
-        stateEl.textContent = isDisabled ? 'Paused' : defaultLabel;
-      }
     }
   }
 }
@@ -480,8 +524,11 @@ function updatePreview() {
 
 function renderRepoList() {
   const isSingleScopedRepo = state.repos.length === 1;
+  const hideCreateTab = state.writeAccess === 'sole' && isSingleScopedRepo;
+  els.repoTabs?.classList.toggle('hidden', hideCreateTab);
   els.repoSearchRow?.classList.toggle('hidden', isSingleScopedRepo);
   els.repoAutoNote?.classList.toggle('hidden', !isSingleScopedRepo);
+  els.repoAccessCallout?.classList.toggle('hidden', state.writeAccess !== 'none');
 
   const query = isSingleScopedRepo ? '' : els.repoSearch.value.trim().toLowerCase();
   const filtered = state.repos
@@ -590,12 +637,15 @@ async function selectRepository(repo, { preserveBranch = false } = {}) {
   }
 }
 
-async function loadRepositories({ preserveSavedBranch = false } = {}) {
+async function loadRepositories({ preserveSavedBranch = false, probingMessage = '' } = {}) {
   els.refreshReposBtn.disabled = true;
   els.refreshReposBtn.textContent = 'Loading…';
   if (els.refreshSingleRepoBtn) {
     els.refreshSingleRepoBtn.disabled = true;
     els.refreshSingleRepoBtn.textContent = 'Loading…';
+  }
+  if (probingMessage && els.repoList) {
+    els.repoList.innerHTML = `<div class="repo-empty">${escapeHtml(probingMessage)}</div>`;
   }
 
   const res = await sendBg(MESSAGE_TYPES.LIST_REPOS, {
@@ -617,6 +667,7 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
   }
 
   state.repos = res.repos || [];
+  state.writeAccess = res.writeAccess || 'unchecked';
 
   // If the token can write to a single repository (public or private), auto-select it immediately.
   if (state.repos.length === 1) {
@@ -628,18 +679,18 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
     setFieldError(els.repoSearch, els.repoError, '');
     switchRepoTab('existing');
     await selectRepository(onlyRepo, { preserveBranch: preserveSavedBranch && alreadySelected });
-    return { autoSelectedRepo: onlyRepo };
+    return { autoSelectedRepo: onlyRepo, writeAccess: state.writeAccess };
   }
 
   renderRepoList();
 
   const accessProblem = {
-    none: 'This token cannot write to any of your repositories. On GitHub, edit the token, set Repository permissions > Contents to "Read and write", then click Refresh.',
+    none: 'This fine-grained token cannot write to any repository yet. Enable Repository access and Contents: Read and write on GitHub, then click Refresh.',
     unknown: 'GitHub did not answer every access check (possibly a rate limit). Select your repository below, or wait a minute and click Refresh.',
   }[res.writeAccess];
   if (accessProblem) showBanner('error', accessProblem);
 
-  return { autoSelectedRepo: null, accessProblem };
+  return { autoSelectedRepo: null, accessProblem, writeAccess: state.writeAccess };
 }
 
 async function handleVerifyToken() {
@@ -658,17 +709,27 @@ async function handleVerifyToken() {
 
   const res = await sendBg(MESSAGE_TYPES.VERIFY_TOKEN, typed ? { token: typed } : {});
 
-  els.verifyTokenBtn.disabled = false;
-  els.verifyTokenBtn.textContent = 'Verify Token';
-
   if (!res.ok) {
+    els.verifyTokenBtn.disabled = false;
+    els.verifyTokenBtn.textContent = 'Verify Token';
     setFieldError(els.tokenInput, els.tokenError, res.error || 'Token verification failed. Generate a new PAT and try again.');
     els.tokenInput.focus();
     return;
   }
 
+  const detectedType =
+    res.user.tokenType || (typed ? (typed.startsWith('github_pat_') ? 'fine-grained' : 'classic') : state.tokenType);
+  const isFineGrained = detectedType === 'fine-grained';
+  const scopes = Array.isArray(res.user.scopes) ? res.user.scopes : [];
+  const missingClassicScope =
+    detectedType === 'classic' &&
+    scopes.length > 0 &&
+    !scopes.includes('repo') &&
+    !scopes.includes('public_repo');
+
   state.username = res.user.login;
   state.avatarUrl = res.user.avatarUrl;
+  state.tokenType = detectedType;
   if (typed) {
     state.pendingToken = typed;
     state.tokenPreview = `${typed.slice(0, 6)}••••••${typed.slice(-4)}`;
@@ -677,15 +738,45 @@ async function handleVerifyToken() {
 
   updateAccountBar();
   updateConnectionBadge(false);
-  const loadResult = await loadRepositories();
+
+  if (isFineGrained) {
+    els.verifyTokenBtn.textContent = 'Checking repos…';
+    showBanner(
+      'info',
+      `Fine-grained PAT verified for @${res.user.login}. Checking repository write access to auto-select your scoped repo…`
+    );
+  } else {
+    els.verifyTokenBtn.textContent = 'Loading repos…';
+  }
+
+  const loadResult = await loadRepositories({
+    probingMessage: isFineGrained
+      ? 'Checking repository write access for your fine-grained PAT (this may take a couple of seconds)…'
+      : 'Loading your repositories…',
+  });
+
+  els.verifyTokenBtn.disabled = false;
+  els.verifyTokenBtn.textContent = 'Verify Token';
+
+  if (missingClassicScope) {
+    showBanner(
+      'error',
+      `Verified @${res.user.login} (Classic PAT), but this token is missing the "repo" scope. Regenerate with "repo" checked to push solutions.`
+    );
+    return;
+  }
+
   if (loadResult?.autoSelectedRepo) {
     const repo = loadResult.autoSelectedRepo;
+    const typeLabel = isFineGrained ? 'Fine-grained PAT' : 'Classic PAT';
     showBanner(
       'success',
-      `Verified @${res.user.login} and auto-selected ${repo.fullName} (${els.branchInput.value || repo.defaultBranch || 'main'}). Click "Save Configuration" to finish.`
+      `Verified @${res.user.login} (${typeLabel}) and auto-selected ${repo.fullName} (${els.branchInput.value || repo.defaultBranch || 'main'}).`,
+      { showSaveAction: true }
     );
   } else if (loadResult !== null && !loadResult.accessProblem) {
-    showBanner('success', `Verified GitHub account @${res.user.login}. Choose or create your repository below.`);
+    const typeLabel = isFineGrained ? 'Fine-grained PAT' : 'Classic PAT';
+    showBanner('success', `Verified @${res.user.login} (${typeLabel}). Choose or create your repository below.`);
   }
 }
 
@@ -800,13 +891,17 @@ async function handleSaveConfig() {
 
   state.hasSavedToken = Boolean(res.config.hasToken);
   state.pendingToken = '';
+  state.editingToken = false;
+  state.tokenType = res.config.tokenType || state.tokenType;
   state.tokenPreview = res.config.tokenPreview || '';
   state.isDirty = false;
   els.tokenInput.value = '';
 
+  syncDirtyUI();
   updateAccountBar();
   updateConnectionBadge(true);
   updatePreview();
+  syncBackfillAvailability();
 
   const enabledCount = ACTIVE_PLATFORM_IDS.length - disabledPlatforms.length;
   const platformSummary =
@@ -817,7 +912,7 @@ async function handleSaveConfig() {
   showBanner(
     'success',
     `Ready! Accepted solutions across ${platformSummary} will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
-    true
+    { showLeetCodeLink: true }
   );
 }
 
@@ -833,18 +928,23 @@ async function handleDisconnectConfirmed() {
   if (res.ok) {
     state.hasSavedToken = false;
     state.pendingToken = '';
+    state.editingToken = false;
+    state.tokenType = '';
     state.username = '';
     state.avatarUrl = '';
     state.tokenPreview = '';
     state.repos = [];
+    state.writeAccess = 'unchecked';
     state.selectedOwner = '';
     state.selectedRepo = '';
     state.isDirty = false;
     els.tokenInput.value = '';
+    syncDirtyUI();
     updateAccountBar();
     updateConnectionBadge(false);
     renderRepoList();
     updatePreview();
+    syncBackfillAvailability();
     showBanner('success', 'Disconnected GitHub account and cleared local token.');
   }
 }
@@ -1099,6 +1199,8 @@ async function hydrateInitialState() {
 
   const cfg = res.config;
   state.hasSavedToken = Boolean(cfg.hasToken);
+  state.tokenType = cfg.tokenType || '';
+  state.editingToken = false;
   state.username = cfg.username || '';
   state.avatarUrl = cfg.avatarUrl || '';
   state.tokenPreview = cfg.tokenPreview || '';
@@ -1124,11 +1226,13 @@ async function hydrateInitialState() {
   if (els.prefRootReadme) els.prefRootReadme.checked = cfg.updateRootReadme !== false;
   els.prefStatsCommit.checked = cfg.includeStatsInCommit !== false;
 
+  syncDirtyUI();
   syncFolderPresetUI();
   syncPlatformToggleUI();
   updateAccountBar();
   updateConnectionBadge(Boolean(cfg.setupComplete && cfg.hasToken && cfg.owner && cfg.repo));
   updatePreview();
+  syncBackfillAvailability();
 
   const tasks = [pollBackfillStatus()];
   if (state.hasSavedToken) {
@@ -1146,11 +1250,20 @@ els.toggleTokenBtn.addEventListener('click', () => {
   els.toggleTokenBtn.setAttribute('aria-label', isPwd ? 'Hide token' : 'Show token');
 });
 
+els.changeTokenBtn?.addEventListener('click', () => {
+  state.editingToken = !state.editingToken;
+  updateAccountBar();
+  if (state.editingToken) {
+    els.tokenInput.focus();
+  }
+});
+
 els.verifyTokenBtn.addEventListener('click', handleVerifyToken);
 els.refreshReposBtn.addEventListener('click', () => loadRepositories());
 els.refreshSingleRepoBtn?.addEventListener('click', () => loadRepositories());
 els.createRepoBtn.addEventListener('click', handleCreateRepo);
 els.saveConfigBtn.addEventListener('click', handleSaveConfig);
+els.globalBannerSaveBtn?.addEventListener('click', handleSaveConfig);
 
 // Folder structure preset radios & clickable template tokens
 els.folderPresetGroup?.addEventListener('change', (e) => {
@@ -1240,12 +1353,12 @@ for (const tabBtn of [els.tabExisting, els.tabCreate]) {
 
 // Platform preview switcher
 els.platformPreviewList.addEventListener('click', (e) => {
-  const btn = e.target instanceof Element ? e.target.closest('.platform-item') : null;
+  const btn = e.target instanceof Element ? e.target.closest('.platform-pill') : null;
   if (!btn) return;
   const plat = btn.getAttribute('data-platform');
   if (!plat || !PLATFORM_SAMPLES[plat]) return;
   state.previewPlatform = plat;
-  for (const item of els.platformPreviewList.querySelectorAll('.platform-item')) {
+  for (const item of els.platformPreviewList.querySelectorAll('.platform-pill')) {
     const active = item === btn;
     item.classList.toggle('active', active);
     item.setAttribute('aria-selected', String(active));

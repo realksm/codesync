@@ -519,6 +519,7 @@ async function handleMessage(message, sender) {
           ...safeConfig,
           disabledPlatforms,
           hasToken: Boolean(token),
+          tokenType: token ? (token.startsWith('github_pat_') ? 'fine-grained' : 'classic') : '',
           tokenPreview: token
             ? `${token.slice(0, 6)}••••••${token.slice(-4)}`
             : '',
@@ -820,6 +821,7 @@ async function handleMessage(message, sender) {
           ...safeNext,
           disabledPlatforms: normalizeDisabledPlatforms(next),
           hasToken: Boolean(token),
+          tokenType: token ? (token.startsWith('github_pat_') ? 'fine-grained' : 'classic') : '',
           tokenPreview: token
             ? `${token.slice(0, 6)}••••••${token.slice(-4)}`
             : '',
