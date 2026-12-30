@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createGitHubClient,
+  encodeUtf8Base64,
+  GitHubApiError,
+} from '../src/background/github-client.js';
+
+function jsonResponse(body, status = 200, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 200 ? 'OK' : 'Error',
+    headers: {
+      get: (k) => headers[k.toLowerCase()] ?? null,
+    },
+    text: async () => (body === null ? '' : JSON.stringify(body)),
+  };
+}
+
+test('encodeUtf8Base64 accurately encodes ASCII and multi-byte Unicode text', () => {
+  const sample = 'def solve(): # O(n) — café ✓\n    return 42\n';
+  const encoded = encodeUtf8Base64(sample);
+  const decoded = Buffer.from(encoded, 'base64').toString('utf-8');
+  assert.equal(decoded, sample);
+});
+
+test('commitFiles performs single atomic commit via Git Data API when branch exists', async () => {
+  const calls = [];
+  let blobCount = 0;
+
+  const mockFetch = async (url, init = {}) => {
+    calls.push({ method: init.method || 'GET', url, body: init.body ? JSON.parse(init.body) : null });
+
+    if (url.endsWith('/git/ref/heads/main')) {
+      return jsonResponse({ object: { sha: 'head_sha_1' } });
+    }
+    if (url.endsWith('/git/commits/head_sha_1')) {
+      return jsonResponse({ tree: { sha: 'base_tree_1' } });
+    }
+    if (url.endsWith('/git/blobs') && init.method === 'POST') {
+      blobCount += 1;
+      return jsonResponse({ sha: `blob_sha_${blobCount}` }, 201);
+    }
+    if (url.endsWith('/git/trees') && init.method === 'POST') {
+      return jsonResponse({ sha: 'new_tree_sha' }, 201);
+    }
+    if (url.endsWith('/git/commits') && init.method === 'POST') {
+      return jsonResponse({ sha: 'new_commit_sha' }, 201);
+    }
+    if (url.endsWith('/git/refs/heads/main') && init.method === 'PATCH') {
+      return jsonResponse({ object: { sha: 'new_commit_sha' } });
+    }
+    throw new Error(`Unexpected request: ${init.method || 'GET'} ${url}`);
+  };
+
+  const client = createGitHubClient('ghp_testtoken123', mockFetch);
+  const result = await client.commitFiles({
+    owner: 'alice',
+    repo: 'leetcode-solutions',
+    branch: 'main',
+    message: 'feat(LeetCode): 0001. Two Sum [Easy] (Python3)',
+    files: [
+      { path: 'LeetCode/Easy/0001-two-sum/solution.py', content: 'print(1)\n' },
+      { path: 'LeetCode/Easy/0001-two-sum/README.md', content: '# Two Sum\n' },
+    ],
+  });
+
+  assert.equal(result.commitSha, 'new_commit_sha');
+  assert.equal(result.commitUrl, 'https://github.com/alice/leetcode-solutions/commit/new_commit_sha');
+  assert.equal(
+    result.solutionUrl,
+    'https://github.com/alice/leetcode-solutions/blob/main/LeetCode/Easy/0001-two-sum/solution.py'
+  );
+
+  // Tree creation should include both files atomically
+  const treeCall = calls.find((c) => c.url.endsWith('/git/trees'));
+  assert.equal(treeCall.body.base_tree, 'base_tree_1');
+  assert.equal(treeCall.body.tree.length, 2);
+
+  // Single commit created with head_sha_1 parent
+  const commitCall = calls.find((c) => c.url.endsWith('/git/commits') && c.method === 'POST');
+  assert.deepEqual(commitCall.body.parents, ['head_sha_1']);
+});
+
+test('commitFiles falls back cleanly to Contents API on empty repository (409)', async () => {
+  const puts = [];
+  const mockFetch = async (url, init = {}) => {
+    if (url.endsWith('/git/ref/heads/main')) {
+      return jsonResponse({ message: 'Git Repository is empty.' }, 409);
+    }
+    if (url.includes('/contents/') && (init.method || 'GET') === 'GET') {
+      return jsonResponse({ message: 'Not Found' }, 404);
+    }
+    if (url.includes('/contents/') && init.method === 'PUT') {
+      puts.push({ url, body: JSON.parse(init.body) });
+      return jsonResponse({ commit: { sha: `init_sha_${puts.length}` } }, 201);
+    }
+    throw new Error(`Unexpected request: ${init.method || 'GET'} ${url}`);
+  };
+
+  const client = createGitHubClient('ghp_testtoken123', mockFetch);
+  const result = await client.commitFiles({
+    owner: 'alice',
+    repo: 'empty-repo',
+    branch: 'main',
+    message: 'Initial commit',
+    files: [
+      { path: 'LeetCode/Easy/0001-two-sum/solution.py', content: 'x = 1\n' },
+      { path: 'LeetCode/Easy/0001-two-sum/README.md', content: '# Two Sum\n' },
+    ],
+  });
+
+  assert.equal(puts.length, 2);
+  assert.equal(result.commitSha, 'init_sha_2');
+});
+
+test('verifyToken throws friendly GitHubApiError on 401 unauthorized', async () => {
+  const mockFetch = async () => jsonResponse({ message: 'Bad credentials' }, 401);
+  const client = createGitHubClient('bad_token', mockFetch);
+
+  await assert.rejects(
+    () => client.verifyToken(),
+    (err) => err instanceof GitHubApiError && err.status === 401 && /Invalid or expired/i.test(err.message)
+  );
+});

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#060606" />
+    <title>CodeSync Setup &amp; Settings</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="../shared/ui.css" />
+    <link rel="stylesheet" href="./onboarding.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to Main Content</a>
+
+    <div class="topbar-shell">
+      <header class="topbar-inner">
+        <div class="brand">
+          <img class="brand-icon" src="../../icons/icon48.png" width="32" height="32" alt="CodeSync" />
+          <div class="min-w-0">
+            <h1 class="brand-title"><span translate="no">CodeSync</span></h1>
+            <p class="brand-sub">One atomic Git commit per accepted solution across 6 coding platforms.</p>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <nav class="step-track" aria-label="Setup progress">
+            <span class="track-step" id="track-step-1"><span class="track-idx">01</span> Auth</span>
+            <span class="track-sep" aria-hidden="true">/</span>
+            <span class="track-step" id="track-step-2"><span class="track-idx">02</span> Repo</span>
+            <span class="track-sep" aria-hidden="true">/</span>
+            <span class="track-step" id="track-step-3"><span class="track-idx">03</span> Sync</span>
+          </nav>
+
+          <div class="status-pill" id="connection-pill" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connection-pill-text" translate="no">Not Configured</span>
+          </div>
+
+          <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-pressed="false">
+            Light
+          </button>
+        </div>
+      </header>
+    </div>
+
+    <main id="main" class="container">
+      <div id="global-banner" class="banner hidden" role="status" aria-live="polite">
+        <span id="global-banner-text"></span>
+        <a
+          id="global-banner-link"
+          class="btn btn-sm btn-primary hidden"
+          href="https://leetcode.com/problemset/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Open <span translate="no">LeetCode</span> ↗</a
+        >
+      </div>
+
+      <div class="layout">
+        <div class="stack">
+          <!-- Step 1: GitHub Token -->
+          <section class="card" aria-labelledby="step-1-heading">
+            <div class="card-header">
+              <span class="step-num" aria-hidden="true">01</span>
+              <h2 id="step-1-heading" class="card-title">Connect GitHub Account</h2>
+              <img
+                class="header-mark logo-adaptive"
+                src="../assets/logos/github.svg"
+                width="16"
+                height="16"
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
+            <p class="card-desc">
+              Stored locally inside Chrome extension storage. Sent directly to
+              <code translate="no">api.github.com</code> with no proxy or backend.
+            </p>
+
+            <div id="connected-account-bar" class="account-bar hidden">
+              <div class="account-info">
+                <img
+                  id="account-avatar"
+                  class="avatar"
+                  src="../../icons/icon48.png"
+                  width="30"
+                  height="30"
+                  alt=""
+                />
+                <div class="min-w-0">
+                  <div class="account-name" id="account-name" translate="no">@user</div>
+                  <div class="account-meta" id="account-token-preview" translate="no">ghp_••••••</div>
+                </div>
+              </div>
+              <div id="disconnect-controls" class="confirm-inline">
+                <button type="button" id="disconnect-btn" class="btn btn-sm btn-danger-ghost">Disconnect</button>
+                <button type="button" id="disconnect-confirm-btn" class="btn btn-sm btn-danger hidden">
+                  Confirm Disconnect?
+                </button>
+                <button type="button" id="disconnect-cancel-btn" class="btn btn-sm btn-secondary hidden">
+                  Cancel
+                </button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="label" for="token-input">
+                <span>GitHub Personal Access Token (PAT)</span>
+              </label>
+              <div class="input-row">
+                <div class="input-wrap">
+                  <input
+                    id="token-input"
+                    name="githubToken"
+                    class="input input-mono"
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-describedby="token-error"
+                    placeholder="github_pat_… or ghp_…"
+                  />
+                  <button
+                    type="button"
+                    id="toggle-token-btn"
+                    class="reveal-btn"
+                    aria-pressed="false"
+                    aria-label="Show token"
+                  >
+                    Show
+                  </button>
+                </div>
+                <button type="button" id="verify-token-btn" class="btn btn-primary">Verify Token</button>
+              </div>
+              <div id="token-error" class="field-error hidden" role="alert"></div>
+              <div class="token-links">
+                <a
+                  href="https://github.com/settings/tokens/new?scopes=repo&description=CodeSync%20Chrome%20Extension"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Create Classic PAT (<code translate="no">repo</code>) ↗</a
+                >
+                <a
+                  href="https://github.com/settings/personal-access-tokens/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Create Fine-grained PAT (<code translate="no">Contents: Read &amp; Write</code>) ↗</a
+                >
+              </div>
+            </div>
+          </section>
+
+          <!-- Step 2: Target Repository & Branch -->
+          <section class="card" id="repo-section" aria-labelledby="step-2-heading">
+            <div class="card-header">
+              <span class="step-num" aria-hidden="true">02</span>
+              <h2 id="step-2-heading" class="card-title">Target Repository &amp; Branch</h2>
+            </div>
+            <p class="card-desc">
+              Select an existing repository or initialize a private one immediately.
+            </p>
+
+            <div class="tabs" role="tablist" aria-label="Repository selection mode">
+              <button
+                type="button"
+                class="tab-btn active"
+                id="tab-existing"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-existing"
+              >
+                Select Existing
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-create"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-create"
+                tabindex="-1"
+              >
+                Create New Repo
+              </button>
+            </div>
+
+            <!-- Panel: Existing Repo -->
+            <div id="panel-existing" class="tab-panel" role="tabpanel" aria-labelledby="tab-existing">
+              <div class="field">
+                <label class="sr-only" for="repo-search">Filter your repositories</label>
+                <div class="input-row">
+                  <input
+                    id="repo-search"
+                    name="repoSearch"
+                    class="input"
+                    type="search"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Filter your repositories…"
+                  />
+                  <button type="button" id="refresh-repos-btn" class="btn btn-secondary">Refresh</button>
+                </div>
+                <div class="repo-list" id="repo-list" role="listbox" aria-label="Your GitHub repositories">
+                  <div class="repo-empty">Verify your GitHub token in Step 01 to load your repositories.</div>
+                </div>
+                <div id="repo-error" class="field-error hidden" role="alert"></div>
+              </div>
+            </div>
+
+            <!-- Panel: Create New Repo -->
+            <div id="panel-create" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-create">
+              <div class="field">
+                <label class="label" for="new-repo-name">Repository Name</label>
+                <input
+                  id="new-repo-name"
+                  name="newRepoName"
+                  class="input input-mono"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="new-repo-error"
+                  placeholder="dsa-solutions…"
+                />
+                <div id="new-repo-error" class="field-error hidden" role="alert"></div>
+              </div>
+              <div class="field">
+                <label class="label" for="new-repo-desc">Description (Optional)</label>
+                <input
+                  id="new-repo-desc"
+                  name="newRepoDesc"
+                  class="input"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Coding solutions synced automatically via CodeSync…"
+                />
+              </div>
+              <div class="field create-actions-row">
+                <label class="checkbox-row" for="new-repo-private">
+                  <input id="new-repo-private" name="newRepoPrivate" type="checkbox" checked />
+                  <span>Private repository</span>
+                </label>
+                <button type="button" id="create-repo-btn" class="btn btn-primary btn-sm">
+                  Create &amp; Select Repo
+                </button>
+              </div>
+            </div>
+
+            <div class="grid-2 branch-grid">
+              <div class="field">
+                <label class="label" for="branch-input">Target Branch</label>
+                <input
+                  id="branch-input"
+                  name="branch"
+                  class="input input-mono"
+                  list="branch-suggestions"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  value="main"
+                  placeholder="main…"
+                />
+                <datalist id="branch-suggestions"></datalist>
+              </div>
+              <div class="field">
+                <label class="label" for="basepath-input">Base Folder (Optional)</label>
+                <input
+                  id="basepath-input"
+                  name="basePath"
+                  class="input input-mono"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="e.g. dsa…"
+                />
+              </div>
+            </div>
+          </section>
+
+          <!-- Step 3: Sync Preferences -->
+          <section class="card" aria-labelledby="step-3-heading">
+            <div class="card-header">
+              <span class="step-num" aria-hidden="true">03</span>
+              <h2 id="step-3-heading" class="card-title">Sync Preferences</h2>
+            </div>
+
+            <label class="pref-row" for="pref-auto-push">
+              <span class="min-w-0">
+                <span class="pref-title">Auto-Push on Accepted Submissions</span>
+                <span class="pref-desc">
+                  Commit your code automatically whenever any supported judge returns Accepted.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="pref-auto-push" name="autoPushOnAccepted" checked />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="pref-row" for="pref-floating-btn">
+              <span class="min-w-0">
+                <span class="pref-title">Show Floating “Push to GitHub” Dock</span>
+                <span class="pref-desc">
+                  Keeps a bottom-right status pill on problem pages for live verdicts and manual pushes.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="pref-floating-btn" name="showFloatingButton" checked />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="pref-row" for="pref-include-readme">
+              <span class="min-w-0">
+                <span class="pref-title">Generate <code translate="no">README.md</code> per Problem</span>
+                <span class="pref-desc">
+                  Writes difficulty badge, topic tags, runtime stats, and problem statement in the same commit.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="pref-include-readme" name="includeReadme" checked />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="pref-row" for="pref-stats-commit">
+              <span class="min-w-0">
+                <span class="pref-title">Include Runtime &amp; Memory in Commit Title</span>
+                <span class="pref-desc">Appends runtime/memory metrics and percentiles to each Git commit message.</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="pref-stats-commit" name="includeStatsInCommit" checked />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </section>
+
+          <div class="save-bar">
+            <span class="hint mono-summary" id="selected-repo-summary" translate="no">No repository selected yet.</span>
+            <button type="button" id="save-config-btn" class="btn btn-primary">Save Configuration</button>
+          </div>
+        </div>
+
+        <!-- Sidebar: Live Git Commit Terminal Preview & Brand-Logo Platform Picker -->
+        <aside class="stack sticky-side" aria-label="Git commit preview and supported platforms">
+          <div class="terminal-card">
+            <div class="terminal-bar">
+              <span class="terminal-title" translate="no">git commit preview</span>
+              <span class="terminal-branch" id="preview-branch-pill" translate="no">main</span>
+            </div>
+            <div class="preview-tree" id="preview-tree" translate="no"></div>
+            <div class="commit-block">
+              <div class="commit-label">COMMIT MESSAGE</div>
+              <div class="commit-preview" id="commit-preview" translate="no"></div>
+            </div>
+          </div>
+
+          <div class="card compact-card">
+            <div class="platforms-head">
+              <h3 class="card-title">Supported Platforms</h3>
+              <span class="badge badge-accent">6 Active</span>
+            </div>
+            <p class="card-desc compact-desc">
+              Click any platform to inspect its folder layout and commit output.
+            </p>
+            <div class="platform-list" id="platform-preview-list" role="listbox" aria-label="Preview platform">
+              <button type="button" class="platform-item active" data-platform="LeetCode" aria-selected="true">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">LeetCode</span>
+                </span>
+                <span class="platform-state">Auto + Manual</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="GeeksforGeeks" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">GeeksforGeeks</span>
+                </span>
+                <span class="platform-state">Auto + Manual</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="Codeforces" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">Codeforces</span>
+                </span>
+                <span class="platform-state">Live Verdict</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="HackerRank" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">HackerRank</span>
+                </span>
+                <span class="platform-state">Auto + Manual</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="CodeChef" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">CodeChef</span>
+                </span>
+                <span class="platform-state">Auto + Manual</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="NeetCode" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">NeetCode</span>
+                </span>
+                <span class="platform-state">Auto + Manual</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <script type="module" src="./onboarding.js"></script>
+  </body>
+</html>

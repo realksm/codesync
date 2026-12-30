@@ -1,0 +1,384 @@
+/**
+ * GitHub REST & Git Data API client.
+ * Supports token verification, repo/branch discovery, repo creation,
+ * and atomic multi-file commits (with automatic empty-repo fallback).
+ */
+
+const GITHUB_API_BASE = 'https://api.github.com';
+
+export class GitHubApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {number} status
+   * @param {object} [details]
+   */
+  constructor(message, status, details = null) {
+    super(message);
+    this.name = 'GitHubApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+/**
+ * Safely encodes a UTF-8 string to base64 in both browser/service-worker and Node.js.
+ *
+ * @param {string} str
+ * @returns {string}
+ */
+export function encodeUtf8Base64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Encodes a repo file path while keeping "/" separators intact.
+ *
+ * @param {string} filePath
+ * @returns {string}
+ */
+export function encodeGitHubPath(filePath) {
+  return filePath
+    .split('/')
+    .filter(Boolean)
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+}
+
+/**
+ * Creates a GitHub API client bound to a token (and optional custom fetch for testing).
+ *
+ * @param {string} token
+ * @param {typeof fetch} [fetchImpl]
+ */
+export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
+  if (!token || !token.trim()) {
+    throw new GitHubApiError('GitHub Personal Access Token is missing.', 401);
+  }
+
+  const cleanToken = token.trim();
+
+  async function request(endpoint, options = {}) {
+    const url = endpoint.startsWith('http') ? endpoint : `${GITHUB_API_BASE}${endpoint}`;
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${cleanToken}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    };
+
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        ...options,
+        headers,
+      });
+    } catch (networkErr) {
+      throw new GitHubApiError(
+        `Network error reaching GitHub: ${networkErr?.message || 'Check your internet connection.'}`,
+        0
+      );
+    }
+
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { message: text };
+      }
+    }
+
+    if (!response.ok) {
+      const apiMsg = data?.message || response.statusText || 'GitHub API error';
+      if (response.status === 401) {
+        throw new GitHubApiError('Invalid or expired GitHub token. Please update your token in Settings.', 401, data);
+      }
+      if (response.status === 403) {
+        const remaining = response.headers?.get?.('x-ratelimit-remaining');
+        if (remaining === '0') {
+          throw new GitHubApiError('GitHub API rate limit exceeded. Please try again shortly.', 403, data);
+        }
+        throw new GitHubApiError(
+          `Permission denied (${apiMsg}). Ensure your token has Contents read/write access (or classic "repo" scope).`,
+          403,
+          data
+        );
+      }
+      throw new GitHubApiError(apiMsg, response.status, data);
+    }
+
+    return {
+      data,
+      headers: response.headers,
+      status: response.status,
+    };
+  }
+
+  /**
+   * Validates token and returns authenticated user profile.
+   */
+  async function verifyToken() {
+    const { data, headers } = await request('/user');
+    const scopesHeader = headers?.get?.('x-oauth-scopes') || '';
+    return {
+      login: data.login,
+      name: data.name || data.login,
+      avatarUrl: data.avatar_url || '',
+      htmlUrl: data.html_url || `https://github.com/${data.login}`,
+      scopes: scopesHeader
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
+
+  /**
+   * Lists repositories accessible to the authenticated user (most recently updated first).
+   */
+  async function listRepositories() {
+    const { data } = await request(
+      '/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member'
+    );
+    return (Array.isArray(data) ? data : []).map((repo) => ({
+      id: repo.id,
+      fullName: repo.full_name,
+      owner: repo.owner?.login || '',
+      name: repo.name,
+      private: Boolean(repo.private),
+      defaultBranch: repo.default_branch || 'main',
+      description: repo.description || '',
+      htmlUrl: repo.html_url,
+      updatedAt: repo.updated_at,
+    }));
+  }
+
+  /**
+   * Lists branches for a given repository.
+   *
+   * @param {string} owner
+   * @param {string} repo
+   */
+  async function listBranches(owner, repo) {
+    try {
+      const { data } = await request(
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=100`
+      );
+      return (Array.isArray(data) ? data : []).map((b) => b.name);
+    } catch (err) {
+      if (err instanceof GitHubApiError && (err.status === 404 || err.status === 409)) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Creates a new GitHub repository initialized with a README.
+   *
+   * @param {{ name: string, description?: string, isPrivate?: boolean }} params
+   */
+  async function createRepository({ name, description = '', isPrivate = true }) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      throw new GitHubApiError('Repository name is required.', 422);
+    }
+
+    const { data } = await request('/user/repos', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: cleanName,
+        description: description || 'Coding platform solutions synced automatically by CodeSync',
+        private: Boolean(isPrivate),
+        auto_init: true,
+      }),
+    });
+
+    return {
+      id: data.id,
+      fullName: data.full_name,
+      owner: data.owner?.login || '',
+      name: data.name,
+      private: Boolean(data.private),
+      defaultBranch: data.default_branch || 'main',
+      description: data.description || '',
+      htmlUrl: data.html_url,
+    };
+  }
+
+  /**
+   * Fallback file push via Contents API (used when the repository is completely empty
+   * and has no Git refs/commits yet).
+   */
+  async function pushViaContentsApi({ owner, repo, branch, files, message }) {
+    let lastCommitSha = '';
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+
+    for (const file of files) {
+      const encodedPath = encodeGitHubPath(file.path);
+      let existingSha;
+
+      try {
+        const existing = await request(
+          `${repoPath}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`
+        );
+        existingSha = existing.data?.sha;
+      } catch (err) {
+        if (!(err instanceof GitHubApiError && (err.status === 404 || err.status === 409))) {
+          throw err;
+        }
+      }
+
+      const payload = {
+        message,
+        content: encodeUtf8Base64(file.content),
+        branch,
+        ...(existingSha ? { sha: existingSha } : {}),
+      };
+
+      const { data } = await request(`${repoPath}/contents/${encodedPath}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      lastCommitSha = data?.commit?.sha || lastCommitSha;
+    }
+
+    const firstFile = files[0]?.path || '';
+    return {
+      commitSha: lastCommitSha,
+      commitUrl: lastCommitSha
+        ? `https://github.com/${owner}/${repo}/commit/${lastCommitSha}`
+        : `https://github.com/${owner}/${repo}`,
+      solutionUrl: firstFile
+        ? `https://github.com/${owner}/${repo}/blob/${encodeURIComponent(branch)}/${encodeGitHubPath(firstFile)}`
+        : `https://github.com/${owner}/${repo}`,
+    };
+  }
+
+  /**
+   * Commits one or more files in a single atomic commit using the Git Data API.
+   * Automatically handles empty repositories via the Contents API fallback,
+   * and retries once on non-fast-forward conflicts.
+   *
+   * @param {{
+   *   owner: string,
+   *   repo: string,
+   *   branch: string,
+   *   files: Array<{ path: string, content: string }>,
+   *   message: string
+   * }} params
+   */
+  async function commitFiles({ owner, repo, branch, files, message }) {
+    if (!owner || !repo || !branch) {
+      throw new GitHubApiError('Repository owner, name, and branch are required.', 400);
+    }
+    if (!Array.isArray(files) || files.length === 0) {
+      throw new GitHubApiError('At least one file is required to commit.', 400);
+    }
+
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const encodedBranch = encodeURIComponent(branch);
+
+    const attemptAtomicCommit = async () => {
+      // 1. Resolve branch HEAD ref
+      let headSha;
+      try {
+        const refRes = await request(`${repoPath}/git/ref/heads/${encodedBranch}`);
+        headSha = refRes.data?.object?.sha;
+      } catch (err) {
+        if (err instanceof GitHubApiError && (err.status === 409 || err.status === 404)) {
+          // Empty repository or uninitialized branch -> initialize cleanly via Contents API
+          return pushViaContentsApi({ owner, repo, branch, files, message });
+        }
+        throw err;
+      }
+
+      if (!headSha) {
+        return pushViaContentsApi({ owner, repo, branch, files, message });
+      }
+
+      // 2. Get base tree SHA from HEAD commit
+      const commitRes = await request(`${repoPath}/git/commits/${headSha}`);
+      const baseTreeSha = commitRes.data?.tree?.sha;
+
+      // 3. Create blobs for all files in parallel
+      const treeItems = await Promise.all(
+        files.map(async (file) => {
+          const blobRes = await request(`${repoPath}/git/blobs`, {
+            method: 'POST',
+            body: JSON.stringify({
+              content: file.content,
+              encoding: 'utf-8',
+            }),
+          });
+          return {
+            path: file.path,
+            mode: '100644',
+            type: 'blob',
+            sha: blobRes.data.sha,
+          };
+        })
+      );
+
+      // 4. Create new tree layered onto base_tree
+      const treeRes = await request(`${repoPath}/git/trees`, {
+        method: 'POST',
+        body: JSON.stringify({
+          base_tree: baseTreeSha,
+          tree: treeItems,
+        }),
+      });
+
+      // 5. Create new commit
+      const newCommitRes = await request(`${repoPath}/git/commits`, {
+        method: 'POST',
+        body: JSON.stringify({
+          message,
+          tree: treeRes.data.sha,
+          parents: [headSha],
+        }),
+      });
+      const newCommitSha = newCommitRes.data.sha;
+
+      // 6. Fast-forward branch ref to new commit
+      await request(`${repoPath}/git/refs/heads/${encodedBranch}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          sha: newCommitSha,
+          force: false,
+        }),
+      });
+
+      const primaryFile = files[0].path;
+      return {
+        commitSha: newCommitSha,
+        commitUrl: `https://github.com/${owner}/${repo}/commit/${newCommitSha}`,
+        solutionUrl: `https://github.com/${owner}/${repo}/blob/${encodedBranch}/${encodeGitHubPath(primaryFile)}`,
+      };
+    };
+
+    try {
+      return await attemptAtomicCommit();
+    } catch (err) {
+      // Retry once if remote branch moved between ref read and ref update (422)
+      if (err instanceof GitHubApiError && err.status === 422) {
+        return attemptAtomicCommit();
+      }
+      throw err;
+    }
+  }
+
+  return {
+    verifyToken,
+    listRepositories,
+    listBranches,
+    createRepository,
+    commitFiles,
+  };
+}

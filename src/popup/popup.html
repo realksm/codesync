@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#060606" />
+    <title>CodeSync</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="../shared/ui.css" />
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-mini">
+        <img src="../../icons/icon32.png" width="22" height="22" alt="CodeSync" />
+        <span class="brand-mini-title" translate="no">CodeSync</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-pressed="false">Light</button>
+        <button
+          type="button"
+          id="open-settings-btn"
+          class="icon-btn"
+          title="Repository &amp; Sync Settings"
+          aria-label="Open Settings"
+        >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-scroll">
+      <!-- Unconfigured View -->
+      <section id="unconfigured-view" class="setup-card hidden">
+        <div class="setup-marks" aria-hidden="true">
+          <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="16" height="16" alt="" />
+        </div>
+        <h1>Connect Your GitHub Repo</h1>
+        <p>
+          Pick a target repository once. Accepted solutions across all 6 platforms commit automatically with a
+          README and stats.
+        </p>
+        <button type="button" id="start-setup-btn" class="btn btn-primary full-width">
+          Complete First-Time Setup
+        </button>
+      </section>
+
+      <!-- Configured Dashboard -->
+      <div id="dashboard-view" class="dashboard-stack hidden">
+        <section class="repo-card" aria-label="Connected repository">
+          <div class="repo-meta">
+            <img
+              class="repo-mark logo-adaptive"
+              src="../assets/logos/github.svg"
+              width="16"
+              height="16"
+              alt=""
+              aria-hidden="true"
+            />
+            <div class="min-w-0">
+              <div class="repo-name-row">
+                <span class="live-dot" aria-hidden="true"></span>
+                <a
+                  id="repo-link"
+                  class="repo-link"
+                  href="https://github.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  translate="no"
+                  >owner/repo</a
+                >
+              </div>
+              <div id="repo-branch" class="repo-branch" translate="no">branch: main</div>
+            </div>
+          </div>
+          <button type="button" id="change-repo-btn" class="btn btn-secondary btn-sm">Change</button>
+        </section>
+
+        <!-- Hairline KPI Strip + Visual Proportional Difficulty Bar -->
+        <section class="kpi-panel" aria-label="Synced problem statistics">
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-val" id="stat-total">0</div>
+              <div class="stat-label">Solved</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val easy" id="stat-easy">0</div>
+              <div class="stat-label">Easy</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val medium" id="stat-medium">0</div>
+              <div class="stat-label">Medium</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val hard" id="stat-hard">0</div>
+              <div class="stat-label">Hard</div>
+            </div>
+          </div>
+          <div class="diff-bar" id="diff-bar" aria-hidden="true">
+            <span class="diff-seg easy" id="bar-easy"></span>
+            <span class="diff-seg medium" id="bar-medium"></span>
+            <span class="diff-seg hard" id="bar-hard"></span>
+            <span class="diff-seg other" id="bar-other"></span>
+          </div>
+        </section>
+
+        <section class="toggles-card" aria-label="Quick sync settings">
+          <label class="toggle-row" for="quick-auto-push">
+            <span>Auto-Push on Accepted</span>
+            <span class="switch">
+              <input type="checkbox" id="quick-auto-push" name="quickAutoPush" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <label class="toggle-row" for="quick-floating-btn">
+            <span>Show Floating Push Dock</span>
+            <span class="switch">
+              <input type="checkbox" id="quick-floating-btn" name="quickFloatingBtn" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
+        </section>
+
+        <section aria-label="Recent synced submissions">
+          <div class="section-head">
+            <h2 class="section-title">Recent Syncs</h2>
+            <div class="confirm-inline" id="clear-controls">
+              <button type="button" id="clear-history-btn" class="text-btn hidden">Clear</button>
+              <button type="button" id="clear-confirm-btn" class="text-btn danger hidden">Confirm Clear?</button>
+              <button type="button" id="clear-cancel-btn" class="text-btn hidden">Cancel</button>
+            </div>
+          </div>
+
+          <div class="filter-bar" id="platform-filter-bar" role="group" aria-label="Filter by platform">
+            <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-chip" data-filter="LeetCode" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="12" height="12" alt="" aria-hidden="true" />
+              LeetCode
+            </button>
+            <button type="button" class="filter-chip" data-filter="GeeksforGeeks" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="12" height="12" alt="" aria-hidden="true" />
+              GFG
+            </button>
+            <button type="button" class="filter-chip" data-filter="Codeforces" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="12" height="12" alt="" aria-hidden="true" />
+              CF
+            </button>
+            <button type="button" class="filter-chip" data-filter="HackerRank" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="12" height="12" alt="" aria-hidden="true" />
+              HR
+            </button>
+            <button type="button" class="filter-chip" data-filter="CodeChef" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="12" height="12" alt="" aria-hidden="true" />
+              CC
+            </button>
+            <button type="button" class="filter-chip" data-filter="NeetCode" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="12" height="12" alt="" aria-hidden="true" />
+              NC
+            </button>
+          </div>
+
+          <div id="history-list" class="history-list" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span class="footer-status"><span class="footer-dot" aria-hidden="true"></span>6 Platforms Active</span>
+      <button type="button" id="footer-settings-btn" class="footer-link-btn">Settings</button>
+    </footer>
+
+    <script type="module" src="./popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,196 @@
+{
+  "manifest_version": 3,
+  "name": "CodeSync — Coding Platforms to GitHub",
+  "short_name": "CodeSync",
+  "version": "1.1.0",
+  "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, and NeetCode to your GitHub repository.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "CodeSync — Coding Platforms to GitHub",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/onboarding/onboarding.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://api.github.com/*",
+    "https://leetcode.com/*",
+    "https://www.geeksforgeeks.org/*",
+    "https://practice.geeksforgeeks.org/*",
+    "https://codeforces.com/*",
+    "https://www.hackerrank.com/*",
+    "https://www.codechef.com/*",
+    "https://neetcode.io/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://leetcode.com/*"
+      ],
+      "js": [
+        "src/platforms/leetcode/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://leetcode.com/*"
+      ],
+      "js": [
+        "src/platforms/leetcode/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.geeksforgeeks.org/problems/*",
+        "https://practice.geeksforgeeks.org/problems/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/geeksforgeeks/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.geeksforgeeks.org/problems/*",
+        "https://practice.geeksforgeeks.org/problems/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/geeksforgeeks/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://codeforces.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/codeforces/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://codeforces.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/codeforces/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.hackerrank.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/hackerrank/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.hackerrank.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/hackerrank/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.codechef.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/codechef/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.codechef.com/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/codechef/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://neetcode.io/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/neetcode/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://neetcode.io/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/neetcode/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/icon32.png",
+        "icons/icon48.png"
+      ],
+      "matches": [
+        "https://leetcode.com/*",
+        "https://www.geeksforgeeks.org/*",
+        "https://practice.geeksforgeeks.org/*",
+        "https://codeforces.com/*",
+        "https://www.hackerrank.com/*",
+        "https://www.codechef.com/*",
+        "https://neetcode.io/*"
+      ]
+    }
+  ]
+}

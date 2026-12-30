@@ -1,0 +1,15 @@
+# Local agent skills & preview scratch files
+.agents/
+skills-lock.json
+palette-preview.html
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
