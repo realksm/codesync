@@ -6,11 +6,11 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v1.3.0` (Milestone 1 Complete) | https://github.com/realksm/codesync |
-| **Active Platforms** | 7 / 10 planned | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward |
-| **Automated Tests** | 23 / 23 passing | `npm test` (zero external dependencies) |
+| **Current Release** | `v2.0.0` (Milestones 1-7 Shipped) | https://github.com/realksm/codesync |
+| **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
+| **Automated Tests** | 55 / 55 passing | `npm test` across 7 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
-| **Next Milestone** | Milestone 2 | Multiple Approaches + Approach Notes & Complexity Tagging |
+| **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
 ---
 
@@ -48,6 +48,15 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 ### v1.3.1 — TakeUForward Platform Support (2026-12-30)
 - [x] Added **TakeUForward** (`takeuforward.org` / `tuf.plus`) adapter (`src/platforms/takeuforward/*`), monochrome SVG logo (`src/assets/logos/takeuforward.svg`), manifest wiring, Popup filter chip (`TUF`), and Onboarding live Git preview.
 
+### v2.0.0 — Full v2.0 Feature Suite & 10-Platform Expansion (2026-12-30)
+- [x] **Milestone 2 — Multiple Approaches & Approach Notes**: Added `keepMultipleApproaches` (`solution-2.<ext>`, `solution-3.<ext>` via `listDirectory`), inline Approach / Time / Space Complexity note popover on the floating dock and post-sync toast (`UPDATE_NOTE`), and `## Approach & Complexity` README section upserts (`upsertApproachSection`).
+- [x] **Milestone 3 — Flexible Folder Templates**: Added `difficulty`, `topic`, `flat`, and `custom` presets with `{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{folder}`, and `{lang}` tokens, path traversal sanitization (`resolveFolderTemplate`), and live Git commit terminal preview in Settings.
+- [x] **Milestone 4 — Activity Heatmap & Spaced-Repetition Review Queue**: Added `src/shared/review-scheduler.js` (`3d / 7d / 14d / 30d` spaced-repetition schedule + 12-week activity heatmap & streak calculator), Popup 12-week monochrome heatmap, Due for Review queue with 1-click Mark Reviewed (`MARK_REVIEWED`), and Flag for Review toggles (`TOGGLE_REVIEW`) across Popup and floating dock/toast.
+- [x] **Milestone 5 — One-Click LeetCode Backfill**: Added `src/background/backfill-engine.js` with rate-limited queue, exponential backoff on 429/403, deduplication, and self-contained LeetCode GraphQL page fetcher, wired to `START_BACKFILL` / `GET_BACKFILL_STATUS` / `CONTROL_BACKFILL` and Pause / Resume / Cancel controls in Settings.
+- [x] **Milestone 6 — 10 Active Platforms & Per-Platform Toggles**: Added **AtCoder**, **CSES**, and **Code360 / Coding Ninjas** adapters (`src/platforms/{atcoder,cses,code360}/*`) and monochrome SVG logos (`src/assets/logos/{atcoder,cses,code360}.svg`), bringing the active roster to 10 platforms, plus `disabledPlatforms` enforcement across Settings, Popup, widget dock, and `sync-engine.js`.
+- [x] **Milestone 7 — Chrome Web Store Launch Readiness**: Added `PRIVACY.md` and zero-dependency release packager (`scripts/package-extension.mjs`, `npm run package` -> `dist/codesync-v2.0.0.zip`). Brand rename is intentionally held pending the user's choice of name.
+- [x] Expanded automated test suite to **55 / 55 passing** across 7 test files; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
+
 ---
 
 ## v2.0 Roadmap Checklist (from `PLAN.md`)
@@ -58,34 +67,34 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] Integrate atomic root `README.md` updates into `sync-engine.js`
 - [x] Add Settings toggle + unit tests (`tests/readme-index.test.js`)
 
-### Milestone 2 — Multiple Approaches + Approach Notes & Complexity Tagging
-- [ ] Add `keepMultipleApproaches` mode (`solution-2.<ext>` auto-numbering via repo directory check)
-- [ ] Build quick Approach / Time / Space Complexity note popover in floating dock & post-sync toast
-- [ ] Inject `## Approach & Complexity` block into problem `README.md`
-- [ ] Add Settings controls & unit tests
+### Milestone 2 — Multiple Approaches + Approach Notes & Complexity Tagging *(Done)*
+- [x] Add `keepMultipleApproaches` mode (`solution-2.<ext>` auto-numbering via repo directory check)
+- [x] Build quick Approach / Time / Space Complexity note popover in floating dock & post-sync toast
+- [x] Inject `## Approach & Complexity` block into problem `README.md`
+- [x] Add Settings controls & unit tests
 
-### Milestone 3 — Flexible Folder Templates
-- [ ] Implement template resolver (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{lang}`) in `src/shared/formatter.js`
-- [ ] Add presets (By Difficulty, By Topic, Flat, Custom) in Settings with live terminal preview
-- [ ] Add template sanitization & edge-case unit tests
+### Milestone 3 — Flexible Folder Templates *(Done)*
+- [x] Implement template resolver (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{folder}`, `{lang}`) in `src/shared/formatter.js`
+- [x] Add presets (By Difficulty, By Topic, Flat, Custom) in Settings with live terminal preview
+- [x] Add template sanitization & edge-case unit tests
 
-### Milestone 4 — Monochrome Activity Heatmap & Spaced-Repetition Review Queue
-- [ ] Build 12-week monochrome activity heatmap + streak calculator in Popup
-- [ ] Implement spaced-repetition scheduler (`3d → 7d → 14d → 30d`) in `src/shared/review-scheduler.js`
-- [ ] Add 1-click "Flag for Review" action on sync toast & Popup history items + "Review Due" view
-- [ ] Add unit tests (`tests/review-scheduler.test.js`)
+### Milestone 4 — Monochrome Activity Heatmap & Spaced-Repetition Review Queue *(Done)*
+- [x] Build 12-week monochrome activity heatmap + streak calculator in Popup
+- [x] Implement spaced-repetition scheduler (`3d → 7d → 14d → 30d`) in `src/shared/review-scheduler.js`
+- [x] Add 1-click "Flag for Review" action on sync toast & Popup history items + "Review Due" view
+- [x] Add unit tests (`tests/review-scheduler.test.js`)
 
-### Milestone 5 — One-Click Backfill / Import Past Accepted Submissions
-- [ ] Build rate-limited backfill queue (`src/background/backfill-engine.js`) with backoff & deduplication
-- [ ] Add LeetCode GraphQL past-submissions fetcher + Pause / Resume / Cancel UI in Settings
-- [ ] Add unit tests (`tests/backfill.test.js`)
+### Milestone 5 — One-Click Backfill / Import Past Accepted Submissions *(Done)*
+- [x] Build rate-limited backfill queue (`src/background/backfill-engine.js`) with backoff & deduplication
+- [x] Add LeetCode GraphQL past-submissions fetcher + Pause / Resume / Cancel UI in Settings
+- [x] Add unit tests (`tests/backfill.test.js`)
 
-### Milestone 6 — Expand Platform Roster + Per-Platform Toggles
-- [ ] Add **AtCoder** adapter (`src/platforms/atcoder/*`) + SVG mark
-- [ ] Add **CSES** adapter (`src/platforms/cses/*`) + SVG mark
-- [ ] Add **Code360 / Coding Ninjas** adapter (`src/platforms/code360/*`) + SVG mark
-- [ ] Add per-platform enable/disable toggles in Settings & `sync-engine.js`
+### Milestone 6 — Expand Platform Roster + Per-Platform Toggles *(Done)*
+- [x] Add **AtCoder** adapter (`src/platforms/atcoder/*`) + SVG mark
+- [x] Add **CSES** adapter (`src/platforms/cses/*`) + SVG mark
+- [x] Add **Code360 / Coding Ninjas** adapter (`src/platforms/code360/*`) + SVG mark
+- [x] Add per-platform enable/disable toggles in Settings & `sync-engine.js`
 
-### Milestone 7 — Brand Rename & Chrome Web Store Launch Readiness
-- [ ] Finalize brand name and update manifest, UI, docs, and GitHub repo
-- [ ] Add `PRIVACY.md` and `scripts/package-extension.mjs` for clean `.zip` release builds
+### Milestone 7 — Brand Rename & Chrome Web Store Launch Readiness *(Release Pack Done; Brand Rename Held)*
+- [ ] Finalize brand name and update manifest, UI, docs, and GitHub repo *(intentionally held pending user's choice of name)*
+- [x] Add `PRIVACY.md` and `scripts/package-extension.mjs` (`npm run package`) for clean `.zip` release builds
