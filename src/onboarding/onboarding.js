@@ -272,6 +272,16 @@ function hideBanner() {
   els.globalBannerSaveBtn?.classList.add('hidden');
 }
 
+function setButtonLoading(btn, loading, label) {
+  if (!btn) return;
+  btn.disabled = loading;
+  btn.classList.toggle('is-loading', loading);
+  btn.setAttribute('aria-busy', String(loading));
+  if (typeof label === 'string') {
+    btn.textContent = label;
+  }
+}
+
 function setFieldError(inputEl, errorEl, message) {
   if (!errorEl) return;
   if (message) {
@@ -638,12 +648,8 @@ async function selectRepository(repo, { preserveBranch = false } = {}) {
 }
 
 async function loadRepositories({ preserveSavedBranch = false, probingMessage = '' } = {}) {
-  els.refreshReposBtn.disabled = true;
-  els.refreshReposBtn.textContent = 'Loading…';
-  if (els.refreshSingleRepoBtn) {
-    els.refreshSingleRepoBtn.disabled = true;
-    els.refreshSingleRepoBtn.textContent = 'Loading…';
-  }
+  setButtonLoading(els.refreshReposBtn, true, 'Loading…');
+  setButtonLoading(els.refreshSingleRepoBtn, true, 'Loading…');
   if (probingMessage && els.repoList) {
     els.repoList.innerHTML = `<div class="repo-empty">${escapeHtml(probingMessage)}</div>`;
   }
@@ -654,12 +660,8 @@ async function loadRepositories({ preserveSavedBranch = false, probingMessage = 
     detectSoleRepo: !(preserveSavedBranch && state.selectedRepo),
   });
 
-  els.refreshReposBtn.disabled = false;
-  els.refreshReposBtn.textContent = 'Refresh';
-  if (els.refreshSingleRepoBtn) {
-    els.refreshSingleRepoBtn.disabled = false;
-    els.refreshSingleRepoBtn.textContent = 'Refresh';
-  }
+  setButtonLoading(els.refreshReposBtn, false, 'Refresh');
+  setButtonLoading(els.refreshSingleRepoBtn, false, 'Refresh');
 
   if (!res.ok) {
     showBanner('error', res.error || 'Could not load repositories. Check your token permissions and try again.');
@@ -704,14 +706,12 @@ async function handleVerifyToken() {
     return;
   }
 
-  els.verifyTokenBtn.disabled = true;
-  els.verifyTokenBtn.textContent = 'Verifying…';
+  setButtonLoading(els.verifyTokenBtn, true, 'Verifying…');
 
   const res = await sendBg(MESSAGE_TYPES.VERIFY_TOKEN, typed ? { token: typed } : {});
 
   if (!res.ok) {
-    els.verifyTokenBtn.disabled = false;
-    els.verifyTokenBtn.textContent = 'Verify Token';
+    setButtonLoading(els.verifyTokenBtn, false, 'Verify Token');
     setFieldError(els.tokenInput, els.tokenError, res.error || 'Token verification failed. Generate a new PAT and try again.');
     els.tokenInput.focus();
     return;
@@ -740,13 +740,13 @@ async function handleVerifyToken() {
   updateConnectionBadge(false);
 
   if (isFineGrained) {
-    els.verifyTokenBtn.textContent = 'Checking repos…';
+    setButtonLoading(els.verifyTokenBtn, true, 'Checking repos…');
     showBanner(
       'info',
       `Fine-grained PAT verified for @${res.user.login}. Checking repository write access to auto-select your scoped repo…`
     );
   } else {
-    els.verifyTokenBtn.textContent = 'Loading repos…';
+    setButtonLoading(els.verifyTokenBtn, true, 'Loading repos…');
   }
 
   const loadResult = await loadRepositories({
@@ -755,8 +755,7 @@ async function handleVerifyToken() {
       : 'Loading your repositories…',
   });
 
-  els.verifyTokenBtn.disabled = false;
-  els.verifyTokenBtn.textContent = 'Verify Token';
+  setButtonLoading(els.verifyTokenBtn, false, 'Verify Token');
 
   if (missingClassicScope) {
     showBanner(
@@ -796,8 +795,7 @@ async function handleCreateRepo() {
     return;
   }
 
-  els.createRepoBtn.disabled = true;
-  els.createRepoBtn.textContent = 'Creating…';
+  setButtonLoading(els.createRepoBtn, true, 'Creating…');
 
   const res = await sendBg(MESSAGE_TYPES.CREATE_REPO, {
     ...getEffectiveTokenPayload(),
@@ -806,8 +804,7 @@ async function handleCreateRepo() {
     isPrivate: els.newRepoPrivate.checked,
   });
 
-  els.createRepoBtn.disabled = false;
-  els.createRepoBtn.textContent = 'Create & Select Repo';
+  setButtonLoading(els.createRepoBtn, false, 'Create & Select Repo');
 
   if (!res.ok) {
     setFieldError(els.newRepoName, els.newRepoError, res.error || 'Could not create repository. Try a different name.');
@@ -842,14 +839,12 @@ async function handleSaveConfig() {
   }
 
   const branch = els.branchInput.value.trim() || 'main';
-  els.saveConfigBtn.disabled = true;
-  els.saveConfigBtn.textContent = 'Saving…';
+  setButtonLoading(els.saveConfigBtn, true, 'Saving…');
 
   if (typedToken && !state.username) {
     const verifyRes = await sendBg(MESSAGE_TYPES.VERIFY_TOKEN, { token: typedToken });
     if (!verifyRes.ok) {
-      els.saveConfigBtn.disabled = false;
-      els.saveConfigBtn.textContent = 'Save Configuration';
+      setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
       setFieldError(els.tokenInput, els.tokenError, verifyRes.error || 'Invalid GitHub token. Check and retry.');
       els.tokenInput.focus();
       return;
@@ -881,8 +876,7 @@ async function handleSaveConfig() {
     setupComplete: true,
   });
 
-  els.saveConfigBtn.disabled = false;
-  els.saveConfigBtn.textContent = 'Save Configuration';
+  setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
 
   if (!res.ok) {
     showBanner('error', res.error || 'Failed to save settings. Please try again.');

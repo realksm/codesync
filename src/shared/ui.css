@@ -283,6 +283,32 @@ code {
   cursor: not-allowed;
 }
 
+.btn.is-loading {
+  cursor: progress;
+}
+
+.btn.is-loading:disabled {
+  opacity: 0.88;
+  cursor: progress;
+}
+
+.btn.is-loading::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-pill);
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  flex-shrink: 0;
+  animation: btn-spin calc(var(--duration-panel) * 4.5) linear infinite;
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn-primary {
   background: var(--primary);
   color: var(--on-primary);
