@@ -267,3 +267,45 @@ test('commitFiles sends cache: no-store and recovers from 422 non-fast-forward u
   assert.equal(result.commitSha, 'commit_fresh');
   assert.ok(seenCaches.every((c) => c === 'no-store'), 'All GitHub API requests must bypass browser HTTP cache');
 });
+
+test('listRepositories filters out read-only public repos when fine-grained PAT is scoped to one repo', async () => {
+  const mockFetch = async (url) => {
+    assert.ok(url.includes('/user/repos'));
+    return jsonResponse([
+      {
+        id: 1,
+        full_name: 'realksm/codesync',
+        owner: { login: 'realksm' },
+        name: 'codesync',
+        private: false,
+        default_branch: 'main',
+        permissions: { admin: false, maintain: false, push: false, triage: false, pull: true },
+      },
+      {
+        id: 2,
+        full_name: 'realksm/LeetCode',
+        owner: { login: 'realksm' },
+        name: 'LeetCode',
+        private: true,
+        default_branch: 'main',
+        permissions: { admin: false, maintain: false, push: true, triage: false, pull: true },
+      },
+      {
+        id: 3,
+        full_name: 'realksm/opspilot',
+        owner: { login: 'realksm' },
+        name: 'opspilot',
+        private: false,
+        default_branch: 'main',
+        permissions: { admin: false, maintain: false, push: false, triage: false, pull: true },
+      },
+    ]);
+  };
+
+  const client = createGitHubClient('github_pat_scoped_123', mockFetch);
+  const repos = await client.listRepositories();
+
+  assert.equal(repos.length, 1);
+  assert.equal(repos[0].fullName, 'realksm/LeetCode');
+  assert.equal(repos[0].canPush, true);
+});

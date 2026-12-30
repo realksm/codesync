@@ -159,22 +159,34 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
 
   /**
    * Lists repositories accessible to the authenticated user (most recently updated first).
+   * For fine-grained PATs, GitHub includes all public repos with `permissions.push === false`
+   * alongside the explicitly granted repo(s) with `permissions.push === true`.
    */
   async function listRepositories() {
     const { data } = await request(
       '/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member'
     );
-    return (Array.isArray(data) ? data : []).map((repo) => ({
-      id: repo.id,
-      fullName: repo.full_name,
-      owner: repo.owner?.login || '',
-      name: repo.name,
-      private: Boolean(repo.private),
-      defaultBranch: repo.default_branch || 'main',
-      description: repo.description || '',
-      htmlUrl: repo.html_url,
-      updatedAt: repo.updated_at,
-    }));
+    const mapped = (Array.isArray(data) ? data : []).map((repo) => {
+      const hasPermissionsObj = repo && typeof repo.permissions === 'object' && repo.permissions !== null;
+      const canPush = hasPermissionsObj
+        ? Boolean(repo.permissions.push || repo.permissions.admin || repo.permissions.maintain)
+        : true;
+      return {
+        id: repo.id,
+        fullName: repo.full_name,
+        owner: repo.owner?.login || '',
+        name: repo.name,
+        private: Boolean(repo.private),
+        defaultBranch: repo.default_branch || 'main',
+        description: repo.description || '',
+        htmlUrl: repo.html_url,
+        updatedAt: repo.updated_at,
+        canPush,
+      };
+    });
+
+    const writable = mapped.filter((repo) => repo.canPush);
+    return writable.length > 0 ? writable : mapped;
   }
 
   /**

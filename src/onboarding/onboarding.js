@@ -491,8 +491,11 @@ function renderRepoList() {
   );
 
   if (state.repos.length === 0) {
-    els.repoList.innerHTML =
-      '<div class="repo-empty">No repositories loaded yet. Verify your GitHub token or create a new repository.</div>';
+    const emptyMsg =
+      state.hasSavedToken || state.pendingToken
+        ? 'No writable repositories found for this token. Grant "Contents: Read and write" access to your target repository on GitHub, then click Refresh.'
+        : 'No repositories loaded yet. Verify your GitHub token or create a new repository.';
+    els.repoList.innerHTML = `<div class="repo-empty">${emptyMsg}</div>`;
     return;
   }
 
