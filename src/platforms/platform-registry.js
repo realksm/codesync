@@ -67,6 +67,34 @@ export const PLATFORMS = {
     status: 'active',
     color: '#ef4444',
   },
+  atcoder: {
+    id: 'atcoder',
+    name: 'AtCoder',
+    shortName: 'AtCoder',
+    hostPatterns: ['https://atcoder.jp/*'],
+    status: 'active',
+    color: '#222222',
+  },
+  cses: {
+    id: 'cses',
+    name: 'CSES',
+    shortName: 'CSES',
+    hostPatterns: ['https://cses.fi/*'],
+    status: 'active',
+    color: '#3b82f6',
+  },
+  code360: {
+    id: 'code360',
+    name: 'Code360',
+    shortName: 'Code360',
+    hostPatterns: [
+      'https://www.naukri.com/code360/*',
+      'https://naukri.com/code360/*',
+      'https://www.codingninjas.com/studio/*',
+    ],
+    status: 'active',
+    color: '#f97316',
+  },
 };
 
 /**

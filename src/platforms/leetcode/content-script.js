@@ -4,12 +4,14 @@
  *  1. Direct verdict events from MAIN-world page-interceptor (/check/ & GraphQL)
  *  2. Backup polling when SUBMISSION_STARTED fires (in case LeetCode checks via another channel)
  *  3. URL (/submissions/<id>) & DOM Accepted watcher + GraphQL submissionDetails fallback
- * Also renders an isolated Shadow DOM floating push button & toast notification stack.
+ * Also renders an isolated Shadow DOM floating push dock, inline approach note popover,
+ * review flag toggle, and toast notification stack.
  */
 (function initCodeSyncLeetCodeContent() {
   if (window.__CODESYNC_LEETCODE_CONTENT__) return;
   window.__CODESYNC_LEETCODE_CONTENT__ = true;
 
+  const PLATFORM_NAME = 'LeetCode';
   const PAGE_SOURCE = 'codesync-page-interceptor';
   const CONTENT_SOURCE = 'codesync-content-script';
 
@@ -17,6 +19,8 @@
     SYNC_SUBMISSION: 'CODESYNC_SYNC_SUBMISSION',
     OPEN_SETUP: 'CODESYNC_OPEN_SETUP',
     CHECK_PROBLEM_SYNCED: 'CODESYNC_CHECK_PROBLEM_SYNCED',
+    UPDATE_NOTE: 'CODESYNC_UPDATE_NOTE',
+    TOGGLE_REVIEW: 'CODESYNC_TOGGLE_REVIEW',
   };
 
   /** @type {Map<string, object>} */
@@ -36,10 +40,14 @@
     branch: 'main',
     autoPushOnAccepted: true,
     showFloatingButton: true,
+    disabledPlatforms: [],
   };
   let currentSyncedEntry = null;
   let isSyncing = false;
   let isWaitingForVerdict = false;
+  let isNotePopoverOpen = false;
+  let isSavingNote = false;
+  let isTogglingReview = false;
   let lastSubmitIntentAt = 0;
 
   // Shadow DOM references
@@ -49,7 +57,39 @@
   let pushLabelEl = null;
   let statusDotEl = null;
   let repoSubEl = null;
+  let dockActionsEl = null;
+  let noteBtnEl = null;
+  let reviewBtnEl = null;
+  let notePopoverEl = null;
+  let noteCloseBtnEl = null;
+  let noteTimeInputEl = null;
+  let noteSpaceInputEl = null;
+  let noteTextareaEl = null;
+  let noteStatusEl = null;
+  let noteCancelBtnEl = null;
+  let noteSaveBtnEl = null;
   let toastStackEl = null;
+
+  function deriveFolderPath(solutionPath) {
+    const str = String(solutionPath || '').trim();
+    if (!str) return '';
+    const idx = str.lastIndexOf('/');
+    return idx > 0 ? str.slice(0, idx) : '';
+  }
+
+  function isLeetCodeDisabled(config = currentConfig) {
+    const list = Array.isArray(config?.disabledPlatforms) ? config.disabledPlatforms : [];
+    return list.some((entry) => String(entry || '').trim().toLowerCase() === 'leetcode');
+  }
+
+  function hasApproachNotes(notesObj) {
+    if (!notesObj || typeof notesObj !== 'object') return false;
+    return Boolean(
+      String(notesObj.timeComplexity || '').trim() ||
+        String(notesObj.spaceComplexity || '').trim() ||
+        String(notesObj.notes || '').trim()
+    );
+  }
 
   function getSlugFromPath(pathname) {
     const match = /\/problems\/([^/?#]+)/i.exec(pathname || window.location.pathname || '');
@@ -129,7 +169,7 @@
 
   /**
    * Fetches full submission details (code, language, verdict, runtime, memory, timestamp)
-   * via LeetCode GraphQL. Used as our bulletproof backup when a submission completes.
+   * via LeetCode GraphQL. Used as our backup when a submission completes.
    */
   async function fetchSubmissionDetailsGraphql(submissionId) {
     const numericId = Number(submissionId);
@@ -254,11 +294,18 @@
    * poll `/submissions/detail/<id>/check/` and GraphQL `submissionDetails` until resolved.
    */
   async function watchSubmissionFallback(submissionId, startedInfo = null) {
+    if (isLeetCodeDisabled()) return;
     if (!submissionId || handledSubmissionIds.has(submissionId)) return;
 
     const maxAttempts = 16;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       await new Promise((r) => setTimeout(r, attempt === 0 ? 1500 : 1200));
+
+      if (isLeetCodeDisabled()) {
+        isWaitingForVerdict = false;
+        renderDockState();
+        return;
+      }
 
       if (handledSubmissionIds.has(submissionId)) {
         return; // Already handled by MAIN-world interceptor
@@ -375,6 +422,8 @@
   }
 
   async function handleAcceptedVerdict(payload) {
+    if (isLeetCodeDisabled()) return;
+
     const subId = payload.submissionId ? String(payload.submissionId) : '';
     if (subId) {
       if (handledSubmissionIds.has(subId)) return;
@@ -409,17 +458,47 @@
   }
 
   // --- Isolated Shadow DOM UI ---
-  function mountUI() {
+  function unmountUI() {
     const existing = document.getElementById('codesync-shadow-host');
     if (existing) {
-      // Remove any orphaned host left behind from a prior extension reload
+      existing.remove();
+    }
+    shadowRoot = null;
+    dockEl = null;
+    pushBtnEl = null;
+    pushLabelEl = null;
+    statusDotEl = null;
+    repoSubEl = null;
+    dockActionsEl = null;
+    noteBtnEl = null;
+    reviewBtnEl = null;
+    notePopoverEl = null;
+    noteCloseBtnEl = null;
+    noteTimeInputEl = null;
+    noteSpaceInputEl = null;
+    noteTextareaEl = null;
+    noteStatusEl = null;
+    noteCancelBtnEl = null;
+    noteSaveBtnEl = null;
+    toastStackEl = null;
+    isNotePopoverOpen = false;
+  }
+
+  function mountUI() {
+    if (isLeetCodeDisabled()) {
+      unmountUI();
+      return;
+    }
+
+    const existing = document.getElementById('codesync-shadow-host');
+    if (existing) {
       existing.remove();
     }
 
     const host = document.createElement('div');
     host.id = 'codesync-shadow-host';
     host.style.cssText =
-      'position:fixed;bottom:20px;right:20px;z-index:2147483640;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;';
+      'position:fixed;bottom:20px;right:20px;z-index:2147483640;pointer-events:none;font-family:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
     document.documentElement.appendChild(host);
 
     shadowRoot = host.attachShadow({ mode: 'open' });
@@ -428,16 +507,23 @@
         :host {
           all: initial;
           --cs-bg: rgba(11, 11, 11, 0.96);
-          --cs-border: #2a2a2a;
+          --cs-surface: #111111;
+          --cs-surface-elevated: #1a1a1a;
+          --cs-border: #262626;
+          --cs-border-strong: #404040;
           --cs-text: #fafafa;
           --cs-muted: #a3a3a3;
           --cs-accent: #ffffff;
+          --cs-on-primary: #090909;
           --cs-live: #22c55e;
           --cs-accent-soft: rgba(255, 255, 255, 0.10);
+          --cs-accent-soft-hover: rgba(255, 255, 255, 0.18);
           --cs-radius-sm: 4px;
+          --cs-radius-md: 6px;
           --cs-radius-lg: 10px;
           --cs-radius-pill: 999px;
           --cs-shadow-float: inset 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -12px rgba(0, 0, 0, 0.9);
+          --cs-shadow-input: inset 0 1px 2px rgba(0, 0, 0, 0.55);
           --cs-focus-ring: 0 0 0 2px #060606, 0 0 0 4px #fafafa;
           --cs-dot-halo: 0 0 0 3px rgba(34, 197, 94, 0.22);
           --cs-dot-warn: 0 0 0 3px rgba(234, 179, 8, 0.24);
@@ -474,13 +560,13 @@
           display: flex;
           flex-direction: column;
           gap: 6px;
-          min-width: 260px;
+          min-width: 268px;
           animation: cs-slide-in 180ms var(--cs-ease-out);
         }
-        .cs-toast.success { border-left: 3px solid #34d399; }
+        .cs-toast.success { border-left: 3px solid #22c55e; }
         .cs-toast.error { border-left: 3px solid #fb7185; }
-        .cs-toast.warning { border-left: 3px solid #fbbf24; }
-        .cs-toast.info { border-left: 3px solid #38bdf8; }
+        .cs-toast.warning { border-left: 3px solid #eab308; }
+        .cs-toast.info { border-left: 3px solid #d4d4d4; }
         .cs-toast-header {
           display: flex;
           align-items: center;
@@ -493,38 +579,52 @@
         .cs-toast-body {
           font-size: 12px;
           line-height: 1.45;
-          color: #cbd5e1;
+          color: var(--cs-muted);
           word-break: break-word;
         }
         .cs-toast-actions {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
-          gap: 10px;
+          gap: 6px;
           margin-top: 2px;
         }
         .cs-link-btn {
           appearance: none;
-          border: none;
-          background: var(--cs-accent-soft);
-          color: var(--cs-accent);
+          border: 1px solid var(--cs-border);
+          background: var(--cs-surface-elevated);
+          color: var(--cs-text);
+          font-family: inherit;
           font-size: 11.5px;
           font-weight: 600;
-          padding: 5px 10px;
+          padding: 5px 9px;
           border-radius: var(--cs-radius-sm);
           text-decoration: none;
           cursor: pointer;
           touch-action: manipulation;
-          transition: background-color 140ms var(--cs-ease-out), color 140ms var(--cs-ease-out);
+          transition: background-color 140ms var(--cs-ease-out), border-color 140ms var(--cs-ease-out), color 140ms var(--cs-ease-out);
+        }
+        .cs-link-btn.primary,
+        .cs-link-btn.active {
+          background: var(--cs-accent);
+          border-color: var(--cs-accent);
+          color: var(--cs-on-primary);
+        }
+        .cs-link-btn.secondary {
+          background: var(--cs-accent-soft);
+          border-color: var(--cs-border);
+          color: var(--cs-text);
         }
         .cs-link-btn:focus-visible,
         .cs-close:focus-visible,
-        .cs-pill:focus-visible {
+        .cs-pill:focus-visible,
+        .cs-dock-btn:focus-visible,
+        .cs-input:focus-visible,
+        .cs-textarea:focus-visible,
+        .cs-btn-primary:focus-visible,
+        .cs-btn-ghost:focus-visible {
           outline: none;
           box-shadow: var(--cs-focus-ring);
-        }
-        .cs-link-btn.secondary {
-          background: rgba(148, 163, 184, 0.14);
-          color: var(--cs-text);
         }
         .cs-close {
           appearance: none;
@@ -538,6 +638,117 @@
           padding: 2px 4px;
           border-radius: var(--cs-radius-sm);
         }
+        .cs-note-popover {
+          pointer-events: auto;
+          width: 312px;
+          background: var(--cs-bg);
+          color: var(--cs-text);
+          border: 1px solid var(--cs-border);
+          border-radius: var(--cs-radius-lg);
+          padding: 12px 14px;
+          box-shadow: var(--cs-shadow-float);
+          backdrop-filter: blur(12px);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          animation: cs-slide-in 160ms var(--cs-ease-out);
+        }
+        .cs-note-popover.hidden {
+          display: none;
+        }
+        .cs-note-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .cs-note-title {
+          font-size: 12.5px;
+          font-weight: 600;
+          letter-spacing: -0.01em;
+          color: var(--cs-text);
+        }
+        .cs-note-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .cs-field {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .cs-label {
+          font-size: 11px;
+          font-weight: 500;
+          color: var(--cs-muted);
+        }
+        .cs-input,
+        .cs-textarea {
+          width: 100%;
+          background: var(--cs-surface);
+          color: var(--cs-text);
+          border: 1px solid var(--cs-border);
+          border-radius: var(--cs-radius-sm);
+          padding: 6px 8px;
+          font-size: 12px;
+          box-shadow: var(--cs-shadow-input);
+          transition: border-color 120ms var(--cs-ease-out);
+        }
+        .cs-input {
+          font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+        .cs-textarea {
+          font-family: inherit;
+          line-height: 1.45;
+          resize: vertical;
+          min-height: 64px;
+        }
+        .cs-input::placeholder,
+        .cs-textarea::placeholder {
+          color: #737373;
+        }
+        .cs-note-status {
+          font-size: 11.5px;
+          color: var(--cs-muted);
+          min-height: 0;
+        }
+        .cs-note-status.error {
+          color: #fb7185;
+        }
+        .cs-note-footer {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 8px;
+        }
+        .cs-btn-ghost,
+        .cs-btn-primary {
+          appearance: none;
+          font-family: inherit;
+          font-size: 11.5px;
+          font-weight: 600;
+          padding: 6px 11px;
+          border-radius: var(--cs-radius-md);
+          cursor: pointer;
+          touch-action: manipulation;
+          transition: background-color 120ms var(--cs-ease-out), border-color 120ms var(--cs-ease-out), opacity 120ms var(--cs-ease-out);
+        }
+        .cs-btn-ghost {
+          background: var(--cs-surface-elevated);
+          color: var(--cs-text);
+          border: 1px solid var(--cs-border);
+        }
+        .cs-btn-primary {
+          background: var(--cs-accent);
+          color: var(--cs-on-primary);
+          border: 1px solid var(--cs-accent);
+        }
+        .cs-btn-primary:disabled,
+        .cs-btn-ghost:disabled {
+          opacity: 0.6;
+          cursor: wait;
+        }
         .cs-dock {
           pointer-events: auto;
           display: inline-flex;
@@ -546,6 +757,43 @@
         }
         .cs-dock.hidden {
           display: none;
+        }
+        .cs-dock-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .cs-dock-actions.hidden {
+          display: none;
+        }
+        .cs-dock-btn {
+          appearance: none;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          background: var(--cs-bg);
+          color: var(--cs-text);
+          border: 1px solid var(--cs-border);
+          border-radius: var(--cs-radius-lg);
+          padding: 9px 11px;
+          font-family: inherit;
+          font-size: 11.5px;
+          font-weight: 600;
+          letter-spacing: -0.01em;
+          cursor: pointer;
+          touch-action: manipulation;
+          box-shadow: var(--cs-shadow-float);
+          backdrop-filter: blur(10px);
+          transition: transform 120ms var(--cs-ease-out), border-color 120ms var(--cs-ease-out), background-color 120ms var(--cs-ease-out), color 120ms var(--cs-ease-out);
+        }
+        .cs-dock-btn.active {
+          background: var(--cs-accent);
+          color: var(--cs-on-primary);
+          border-color: var(--cs-accent);
+        }
+        .cs-dock-btn:disabled {
+          opacity: 0.65;
+          cursor: wait;
         }
         .cs-pill {
           appearance: none;
@@ -557,6 +805,7 @@
           border: 1px solid var(--cs-border);
           border-radius: var(--cs-radius-lg);
           padding: 8px 13px 8px 11px;
+          font-family: inherit;
           font-size: 12.5px;
           font-weight: 600;
           letter-spacing: -0.01em;
@@ -568,22 +817,32 @@
         }
         @media (hover: hover) and (pointer: fine) {
           .cs-link-btn:hover {
-            background: rgba(52, 211, 153, 0.24);
-            color: #6ee7b7;
+            background: var(--cs-accent-soft-hover);
+            border-color: var(--cs-border-strong);
           }
-          .cs-link-btn.secondary:hover {
-            background: rgba(148, 163, 184, 0.24);
+          .cs-link-btn.primary:hover,
+          .cs-link-btn.active:hover,
+          .cs-btn-primary:hover {
+            background: #e5e5e5;
+            border-color: #e5e5e5;
+            color: var(--cs-on-primary);
+          }
+          .cs-btn-ghost:hover {
+            background: #242424;
+            border-color: var(--cs-border-strong);
           }
           .cs-close:hover {
             color: var(--cs-text);
-            background: rgba(148, 163, 184, 0.15);
+            background: var(--cs-accent-soft);
           }
-          .cs-pill:hover {
+          .cs-pill:hover,
+          .cs-dock-btn:hover {
             transform: translateY(-1px);
             border-color: var(--cs-accent);
           }
         }
-        .cs-pill:active {
+        .cs-pill:active,
+        .cs-dock-btn:active {
           transform: translateY(0) scale(0.98);
         }
         .cs-pill:disabled {
@@ -627,18 +886,53 @@
           to { opacity: 1; transform: translateY(0); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .cs-toast {
+          .cs-toast,
+          .cs-note-popover {
             animation: none !important;
           }
           .cs-pill,
-          .cs-link-btn {
+          .cs-dock-btn,
+          .cs-link-btn,
+          .cs-input,
+          .cs-textarea,
+          .cs-btn-ghost,
+          .cs-btn-primary {
             transition: none !important;
           }
         }
       </style>
       <div class="cs-wrapper">
         <div class="cs-toasts" id="cs-toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+        <div class="cs-note-popover hidden" id="cs-note-popover" role="dialog" aria-label="Approach and complexity notes">
+          <div class="cs-note-header">
+            <span class="cs-note-title">Approach &amp; Complexity</span>
+            <button class="cs-close" id="cs-note-close" type="button" aria-label="Close note editor">×</button>
+          </div>
+          <div class="cs-note-row">
+            <label class="cs-field">
+              <span class="cs-label">Time</span>
+              <input class="cs-input" id="cs-note-time" type="text" placeholder="O(n)" autocomplete="off" />
+            </label>
+            <label class="cs-field">
+              <span class="cs-label">Space</span>
+              <input class="cs-input" id="cs-note-space" type="text" placeholder="O(1)" autocomplete="off" />
+            </label>
+          </div>
+          <label class="cs-field">
+            <span class="cs-label">Notes</span>
+            <textarea class="cs-textarea" id="cs-note-text" rows="3" placeholder="Key insight, edge cases, or pattern..."></textarea>
+          </label>
+          <div class="cs-note-status" id="cs-note-status" role="status" aria-live="polite"></div>
+          <div class="cs-note-footer">
+            <button class="cs-btn-ghost" id="cs-note-cancel" type="button">Cancel</button>
+            <button class="cs-btn-primary" id="cs-note-save" type="button">Save Note</button>
+          </div>
+        </div>
         <div class="cs-dock" id="cs-dock">
+          <div class="cs-dock-actions hidden" id="cs-dock-actions">
+            <button class="cs-dock-btn" id="cs-note-btn" type="button" title="Add or edit approach notes" aria-expanded="false">Add Note</button>
+            <button class="cs-dock-btn" id="cs-review-btn" type="button" title="Flag for spaced-repetition review" aria-pressed="false">Flag for Review</button>
+          </div>
           <button class="cs-pill" id="cs-push-btn" type="button" title="Auto-pushes on Accepted, or click to push manually">
             <span class="cs-dot" id="cs-dot" aria-hidden="true"></span>
             <span class="cs-text-col">
@@ -655,26 +949,206 @@
     pushLabelEl = shadowRoot.getElementById('cs-label');
     statusDotEl = shadowRoot.getElementById('cs-dot');
     repoSubEl = shadowRoot.getElementById('cs-repo-sub');
+    dockActionsEl = shadowRoot.getElementById('cs-dock-actions');
+    noteBtnEl = shadowRoot.getElementById('cs-note-btn');
+    reviewBtnEl = shadowRoot.getElementById('cs-review-btn');
+    notePopoverEl = shadowRoot.getElementById('cs-note-popover');
+    noteCloseBtnEl = shadowRoot.getElementById('cs-note-close');
+    noteTimeInputEl = shadowRoot.getElementById('cs-note-time');
+    noteSpaceInputEl = shadowRoot.getElementById('cs-note-space');
+    noteTextareaEl = shadowRoot.getElementById('cs-note-text');
+    noteStatusEl = shadowRoot.getElementById('cs-note-status');
+    noteCancelBtnEl = shadowRoot.getElementById('cs-note-cancel');
+    noteSaveBtnEl = shadowRoot.getElementById('cs-note-save');
     toastStackEl = shadowRoot.getElementById('cs-toasts');
 
     pushBtnEl.addEventListener('click', handleManualPushClick);
+    noteBtnEl.addEventListener('click', () => {
+      if (isNotePopoverOpen) {
+        closeNotePopover();
+      } else {
+        openNotePopover();
+      }
+    });
+    reviewBtnEl.addEventListener('click', async () => {
+      await toggleReviewForCurrent();
+    });
+    noteCloseBtnEl.addEventListener('click', closeNotePopover);
+    noteCancelBtnEl.addEventListener('click', closeNotePopover);
+    noteSaveBtnEl.addEventListener('click', handleSaveNote);
+
+    notePopoverEl.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        closeNotePopover();
+        noteBtnEl?.focus();
+      } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        handleSaveNote();
+      }
+    });
+
     renderDockState();
   }
 
+  function openNotePopover() {
+    if (isLeetCodeDisabled()) return;
+    if (!currentSyncedEntry?.folderPath) return;
+    if (!shadowRoot || !document.getElementById('codesync-shadow-host')) {
+      mountUI();
+    }
+    if (!notePopoverEl) return;
+
+    const existing = currentSyncedEntry.approachNotes || {};
+    noteTimeInputEl.value = existing.timeComplexity || '';
+    noteSpaceInputEl.value = existing.spaceComplexity || '';
+    noteTextareaEl.value = existing.notes || '';
+    noteStatusEl.textContent = '';
+    noteStatusEl.className = 'cs-note-status';
+
+    isNotePopoverOpen = true;
+    notePopoverEl.classList.remove('hidden');
+    noteBtnEl?.setAttribute('aria-expanded', 'true');
+    noteTimeInputEl.focus();
+  }
+
+  function closeNotePopover() {
+    isNotePopoverOpen = false;
+    if (notePopoverEl) {
+      notePopoverEl.classList.add('hidden');
+    }
+    noteBtnEl?.setAttribute('aria-expanded', 'false');
+  }
+
+  async function handleSaveNote() {
+    if (isSavingNote || !currentSyncedEntry?.folderPath) return;
+
+    const timeComplexity = (noteTimeInputEl?.value || '').trim();
+    const spaceComplexity = (noteSpaceInputEl?.value || '').trim();
+    const notes = (noteTextareaEl?.value || '').trim();
+
+    if (!timeComplexity && !spaceComplexity && !notes) {
+      noteStatusEl.textContent = 'Enter complexity or approach notes before saving.';
+      noteStatusEl.className = 'cs-note-status error';
+      return;
+    }
+
+    isSavingNote = true;
+    noteSaveBtnEl.disabled = true;
+    noteSaveBtnEl.textContent = 'Saving...';
+    noteStatusEl.textContent = '';
+    noteStatusEl.className = 'cs-note-status';
+
+    try {
+      const res = await sendToBackground(MESSAGE_TYPES.UPDATE_NOTE, {
+        folderPath: currentSyncedEntry.folderPath,
+        timeComplexity,
+        spaceComplexity,
+        notes,
+      });
+
+      if (res?.ok) {
+        currentSyncedEntry = {
+          ...currentSyncedEntry,
+          approachNotes: { timeComplexity, spaceComplexity, notes },
+        };
+        closeNotePopover();
+        renderDockState();
+        showToast({
+          variant: 'success',
+          title: 'Approach notes saved',
+          body: `Updated ${res.result?.readmePath || 'README.md'} on GitHub.`,
+          linkUrl: res.result?.commitUrl || res.result?.readmeUrl || '',
+          linkLabel: 'View Commit ↗',
+        });
+      } else {
+        noteStatusEl.textContent = res?.error || 'Could not update approach notes.';
+        noteStatusEl.className = 'cs-note-status error';
+      }
+    } finally {
+      isSavingNote = false;
+      if (noteSaveBtnEl) {
+        noteSaveBtnEl.disabled = false;
+        noteSaveBtnEl.textContent = 'Save Note';
+      }
+    }
+  }
+
+  async function toggleReviewForCurrent() {
+    if (isTogglingReview || !currentSyncedEntry) return { ok: false };
+    isTogglingReview = true;
+    if (reviewBtnEl) reviewBtnEl.disabled = true;
+
+    try {
+      const res = await sendToBackground(MESSAGE_TYPES.TOGGLE_REVIEW, {
+        folderPath: currentSyncedEntry.folderPath || '',
+        platform: PLATFORM_NAME,
+        problemSlug: currentSyncedEntry.problemSlug || currentSlug || getSlugFromPath(),
+        problemTitle: currentSyncedEntry.problemTitle || '',
+      });
+
+      if (res?.ok) {
+        currentSyncedEntry = {
+          ...currentSyncedEntry,
+          review: res.review || null,
+        };
+        renderDockState();
+        return { ok: true, flagged: Boolean(res.review), review: res.review || null };
+      }
+      return { ok: false, error: res?.error || 'Could not update review flag.' };
+    } finally {
+      isTogglingReview = false;
+      if (reviewBtnEl) reviewBtnEl.disabled = false;
+    }
+  }
+
   function renderDockState() {
-    if (!dockEl || !pushBtnEl) return;
+    if (isLeetCodeDisabled()) {
+      unmountUI();
+      return;
+    }
 
     const onProblemPage = Boolean(getSlugFromPath());
     if (!onProblemPage || !currentConfig.showFloatingButton) {
-      dockEl.classList.add('hidden');
+      if (dockEl) dockEl.classList.add('hidden');
+      closeNotePopover();
       return;
     }
+
+    if (!shadowRoot || !document.getElementById('codesync-shadow-host')) {
+      mountUI();
+    }
+    if (!dockEl || !pushBtnEl) return;
+
     dockEl.classList.remove('hidden');
+
+    const showSyncedActions = Boolean(
+      currentConfig.setupComplete &&
+        currentSyncedEntry &&
+        currentSyncedEntry.folderPath &&
+        !isSyncing
+    );
+
+    if (dockActionsEl) {
+      dockActionsEl.classList.toggle('hidden', !showSyncedActions);
+    }
+
+    if (showSyncedActions && noteBtnEl && reviewBtnEl) {
+      const hasNotes = hasApproachNotes(currentSyncedEntry.approachNotes);
+      noteBtnEl.textContent = hasNotes ? 'Edit Note' : 'Add Note';
+
+      const isFlagged = Boolean(currentSyncedEntry.review);
+      reviewBtnEl.textContent = isFlagged ? 'Flagged' : 'Flag for Review';
+      reviewBtnEl.classList.toggle('active', isFlagged);
+      reviewBtnEl.setAttribute('aria-pressed', String(isFlagged));
+    } else {
+      closeNotePopover();
+    }
 
     if (isSyncing) {
       pushBtnEl.disabled = true;
       statusDotEl.className = 'cs-dot syncing';
-      pushLabelEl.textContent = 'Syncing to GitHub…';
+      pushLabelEl.textContent = 'Syncing to GitHub...';
       repoSubEl.textContent = `${currentConfig.owner}/${currentConfig.repo}`;
       return;
     }
@@ -682,7 +1156,7 @@
     if (isWaitingForVerdict) {
       pushBtnEl.disabled = false;
       statusDotEl.className = 'cs-dot syncing';
-      pushLabelEl.textContent = 'Checking verdict…';
+      pushLabelEl.textContent = 'Checking verdict...';
       repoSubEl.textContent = `${currentConfig.owner}/${currentConfig.repo}`;
       return;
     }
@@ -709,7 +1183,18 @@
     }
   }
 
-  function showToast({ variant = 'info', title, body = '', linkUrl = '', linkLabel = '', actionLabel = '', onAction = null, duration = 6500 }) {
+  function showToast({
+    variant = 'info',
+    title,
+    body = '',
+    linkUrl = '',
+    linkLabel = '',
+    actionLabel = '',
+    onAction = null,
+    actions = [],
+    duration = 6500,
+  }) {
+    if (isLeetCodeDisabled()) return;
     if (!shadowRoot || !document.getElementById('codesync-shadow-host')) {
       mountUI();
     }
@@ -741,18 +1226,25 @@
       toast.appendChild(bodyEl);
     }
 
-    if (linkUrl || (actionLabel && onAction)) {
-      const actions = document.createElement('div');
-      actions.className = 'cs-toast-actions';
+    let timeoutId = null;
+    function removeToast() {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }
+
+    const customActions = Array.isArray(actions) ? actions : [];
+    if (linkUrl || (actionLabel && onAction) || customActions.length > 0) {
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'cs-toast-actions';
 
       if (linkUrl) {
         const a = document.createElement('a');
-        a.className = 'cs-link-btn';
+        a.className = 'cs-link-btn primary';
         a.href = linkUrl;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
         a.textContent = linkLabel || 'View on GitHub ↗';
-        actions.appendChild(a);
+        actionsRow.appendChild(a);
       }
 
       if (actionLabel && onAction) {
@@ -764,16 +1256,28 @@
           onAction();
           removeToast();
         });
-        actions.appendChild(btn);
+        actionsRow.appendChild(btn);
       }
 
-      toast.appendChild(actions);
-    }
+      for (const action of customActions) {
+        if (!action || !action.label || typeof action.onClick !== 'function') continue;
+        const btn = document.createElement('button');
+        btn.className = `cs-link-btn secondary${action.active ? ' active' : ''}`;
+        btn.type = 'button';
+        btn.textContent = action.label;
+        if (typeof action.active === 'boolean') {
+          btn.setAttribute('aria-pressed', String(action.active));
+        }
+        btn.addEventListener('click', async () => {
+          await action.onClick(btn, removeToast);
+          if (!action.keepOpen) {
+            removeToast();
+          }
+        });
+        actionsRow.appendChild(btn);
+      }
 
-    let timeoutId = null;
-    function removeToast() {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (toast.parentNode) toast.parentNode.removeChild(toast);
+      toast.appendChild(actionsRow);
     }
 
     closeBtn.addEventListener('click', removeToast);
@@ -789,20 +1293,24 @@
    */
   async function refreshProblemState() {
     const slug = getSlugFromPath();
-    if (!slug) {
-      renderDockState();
-      return;
-    }
     currentSlug = slug;
 
     const res = await sendToBackground(MESSAGE_TYPES.CHECK_PROBLEM_SYNCED, {
-      platform: 'LeetCode',
+      platform: PLATFORM_NAME,
       problemSlug: slug,
     });
 
     if (res?.ok) {
-      currentConfig = { ...currentConfig, ...(res.config || {}) };
-      currentSyncedEntry = res.syncedEntry || null;
+      currentConfig = {
+        ...currentConfig,
+        ...(res.config || {}),
+        disabledPlatforms: Array.isArray(res.config?.disabledPlatforms)
+          ? res.config.disabledPlatforms
+          : Array.isArray(res.disabledPlatforms)
+            ? res.disabledPlatforms
+            : currentConfig.disabledPlatforms,
+      };
+      currentSyncedEntry = slug ? res.syncedEntry || null : null;
       renderDockState();
     }
   }
@@ -812,6 +1320,8 @@
    */
   async function performSync(payload) {
     if (isSyncing) return;
+    if (!payload?.isManual && isLeetCodeDisabled()) return;
+
     isSyncing = true;
     renderDockState();
 
@@ -820,7 +1330,7 @@
       const meta = await fetchProblemMetadata(slug);
 
       const enriched = {
-        platform: 'LeetCode',
+        platform: PLATFORM_NAME,
         submissionId: payload.submissionId || '',
         problemId: meta?.problemId || payload.questionId || '',
         problemTitle: meta?.problemTitle || slug,
@@ -843,23 +1353,51 @@
       const res = await sendToBackground(MESSAGE_TYPES.SYNC_SUBMISSION, enriched);
 
       if (res?.ok) {
+        const folderPath = res.folderPath || deriveFolderPath(res.solutionPath);
         currentSyncedEntry = {
+          ...(currentSyncedEntry || {}),
           solutionUrl: res.solutionUrl,
           commitUrl: res.commitUrl,
           solutionPath: res.solutionPath,
+          folderPath,
+          problemTitle: enriched.problemTitle,
+          problemSlug: enriched.problemSlug,
+          platform: PLATFORM_NAME,
         };
         if (!res.alreadySynced) {
           const idPrefix = enriched.problemId ? `${enriched.problemId}. ` : '';
+          const toastActions = [];
+          if (folderPath) {
+            toastActions.push({
+              label: hasApproachNotes(currentSyncedEntry.approachNotes) ? 'Edit Note' : 'Add Note',
+              onClick: () => openNotePopover(),
+            });
+            toastActions.push({
+              label: currentSyncedEntry.review ? 'Flagged' : 'Flag for Review',
+              active: Boolean(currentSyncedEntry.review),
+              keepOpen: true,
+              onClick: async (btnEl) => {
+                const toggleRes = await toggleReviewForCurrent();
+                if (toggleRes.ok) {
+                  btnEl.textContent = toggleRes.flagged ? 'Flagged' : 'Flag for Review';
+                  btnEl.classList.toggle('active', toggleRes.flagged);
+                  btnEl.setAttribute('aria-pressed', String(toggleRes.flagged));
+                }
+              },
+            });
+          }
           showToast({
             variant: 'success',
             title: 'Synced to GitHub',
-            body: `${idPrefix}${enriched.problemTitle} → ${res.solutionPath}`,
+            body: `${idPrefix}${enriched.problemTitle} -> ${res.solutionPath}`,
             linkUrl: res.commitUrl || res.solutionUrl,
             linkLabel: 'View Commit ↗',
+            actions: toastActions,
+            duration: 8500,
           });
         }
       } else if (res?.skipped) {
-        // Respect user setting (e.g. auto-push paused) silently
+        // Respect user setting (e.g. auto-push paused or platform disabled) silently
       } else if (res?.code === 'NOT_CONFIGURED') {
         showToast({
           variant: 'warning',
@@ -913,6 +1451,7 @@
   document.addEventListener(
     'click',
     (event) => {
+      if (isLeetCodeDisabled()) return;
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
       const submitBtn = target.closest(
@@ -930,6 +1469,7 @@
   document.addEventListener(
     'keydown',
     (event) => {
+      if (isLeetCodeDisabled()) return;
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && getSlugFromPath()) {
         lastSubmitIntentAt = Date.now();
       }
@@ -953,6 +1493,8 @@
       }
       return;
     }
+
+    if (isLeetCodeDisabled()) return;
 
     if (msg.type === 'SUBMISSION_STARTED') {
       const subId = msg.payload?.submissionId ? String(msg.payload.submissionId) : '';
@@ -980,9 +1522,9 @@
     }
   });
 
-  // --- Listen for config changes (e.g. user toggles floating button or completes setup) ---
+  // --- Listen for config & review changes (e.g. user toggles platform or reviews in popup) ---
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'local' && changes.codesync_config) {
+    if (areaName === 'local' && (changes.codesync_config || changes.codesync_reviews)) {
       refreshProblemState();
     }
   });
@@ -998,12 +1540,16 @@
       if (newSlug && newSlug !== currentSlug) {
         currentSyncedEntry = null;
         isWaitingForVerdict = false;
+        closeNotePopover();
         refreshProblemState();
       } else if (!newSlug) {
         currentSlug = '';
         isWaitingForVerdict = false;
+        closeNotePopover();
         renderDockState();
       }
+
+      if (isLeetCodeDisabled()) return;
 
       // If LeetCode navigated to /problems/<slug>/submissions/<id>/ right after submitting,
       // trigger the backup watcher even if MAIN-world fetch hook didn't fire.
@@ -1019,7 +1565,6 @@
   window.addEventListener('popstate', checkNavigation);
   window.setInterval(checkNavigation, 600);
 
-  // Initialize
-  mountUI();
+  // Initialize after reading config so disabledPlatforms is respected before mounting
   refreshProblemState();
 })();

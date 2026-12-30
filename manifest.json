@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "CodeSync — Coding Platforms to GitHub",
+  "name": "CodeSync - Coding Platforms to GitHub",
   "short_name": "CodeSync",
-  "version": "1.1.0",
-  "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, and TakeUForward to your GitHub repository.",
+  "version": "2.0.0",
+  "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360 to your GitHub repository.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -12,7 +12,7 @@
   },
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "CodeSync — Coding Platforms to GitHub",
+    "default_title": "CodeSync - Coding Platforms to GitHub",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -43,7 +43,12 @@
     "https://neetcode.io/*",
     "https://takeuforward.org/*",
     "https://www.takeuforward.org/*",
-    "https://tuf.plus/*"
+    "https://tuf.plus/*",
+    "https://atcoder.jp/*",
+    "https://cses.fi/*",
+    "https://www.naukri.com/code360/*",
+    "https://naukri.com/code360/*",
+    "https://www.codingninjas.com/studio/*"
   ],
   "content_scripts": [
     {
@@ -203,13 +208,86 @@
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://atcoder.jp/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/atcoder/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://atcoder.jp/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/atcoder/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://cses.fi/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/cses/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://cses.fi/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/cses/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.naukri.com/code360/*",
+        "https://naukri.com/code360/*",
+        "https://www.codingninjas.com/studio/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/code360/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.naukri.com/code360/*",
+        "https://naukri.com/code360/*",
+        "https://www.codingninjas.com/studio/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/code360/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
         "icons/icon32.png",
-        "icons/icon48.png"
+        "icons/icon48.png",
+        "src/assets/logos/atcoder.svg",
+        "src/assets/logos/cses.svg",
+        "src/assets/logos/code360.svg"
       ],
       "matches": [
         "https://leetcode.com/*",
@@ -221,7 +299,12 @@
         "https://neetcode.io/*",
         "https://takeuforward.org/*",
         "https://www.takeuforward.org/*",
-        "https://tuf.plus/*"
+        "https://tuf.plus/*",
+        "https://atcoder.jp/*",
+        "https://cses.fi/*",
+        "https://www.naukri.com/code360/*",
+        "https://naukri.com/code360/*",
+        "https://www.codingninjas.com/studio/*"
       ]
     }
   ]
