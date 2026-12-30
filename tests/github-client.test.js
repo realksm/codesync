@@ -156,3 +156,57 @@ test('verifyToken throws friendly GitHubApiError on 401 unauthorized', async () 
     (err) => err instanceof GitHubApiError && err.status === 401 && /Invalid or expired/i.test(err.message)
   );
 });
+
+test('listDirectory returns file names in a folder and [] on 404 or 409', async () => {
+  const requestedUrls = [];
+  const mockFetch = async (url) => {
+    requestedUrls.push(url);
+    if (url.includes('/contents/LeetCode/Easy/0001-two-sum')) {
+      return jsonResponse([
+        { name: 'solution.py', type: 'file' },
+        { name: 'solution-2.py', type: 'file' },
+        { name: 'README.md', type: 'file' },
+        { name: 'notes', type: 'dir' },
+      ]);
+    }
+    if (url.includes('/contents/missing-folder')) {
+      return jsonResponse({ message: 'Not Found' }, 404);
+    }
+    if (url.includes('/contents/empty-repo-folder')) {
+      return jsonResponse({ message: 'This repository is empty.' }, 409);
+    }
+    if (url.includes('/contents/single-file.py')) {
+      return jsonResponse({ name: 'single-file.py', type: 'file', encoding: 'base64', content: '' });
+    }
+    return jsonResponse({ message: 'Server Error' }, 500);
+  };
+
+  const client = createGitHubClient('ghp_testtoken123', mockFetch);
+
+  const files = await client.listDirectory({
+    owner: 'alice',
+    repo: 'dsa',
+    branch: 'main',
+    path: 'LeetCode/Easy/0001-two-sum',
+  });
+  assert.deepEqual(files, ['solution.py', 'solution-2.py', 'README.md']);
+  assert.ok(requestedUrls[0].endsWith('/repos/alice/dsa/contents/LeetCode/Easy/0001-two-sum?ref=main'));
+
+  assert.deepEqual(
+    await client.listDirectory({ owner: 'alice', repo: 'dsa', branch: 'main', path: 'missing-folder' }),
+    []
+  );
+  assert.deepEqual(
+    await client.listDirectory({ owner: 'alice', repo: 'dsa', branch: 'main', path: 'empty-repo-folder' }),
+    []
+  );
+  assert.deepEqual(
+    await client.listDirectory({ owner: 'alice', repo: 'dsa', branch: 'main', path: 'single-file.py' }),
+    []
+  );
+
+  await assert.rejects(
+    () => client.listDirectory({ owner: 'alice', repo: 'dsa', branch: 'main', path: 'error-folder' }),
+    (err) => err instanceof GitHubApiError && err.status === 500
+  );
+});

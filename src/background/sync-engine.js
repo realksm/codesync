@@ -8,6 +8,7 @@ import {
   buildProblemReadme,
   buildSubmissionPaths,
   normalizeDifficulty,
+  upsertApproachSection,
 } from '../shared/formatter.js';
 import { updateRootReadmeContent } from '../shared/readme-index.js';
 import {
@@ -29,6 +30,29 @@ function ensureTrailingNewline(content) {
 }
 
 /**
+ * Picks the next unused `solution-2.<ext>`, `solution-3.<ext>`, etc. filename
+ * when `solution.<ext>` already exists in `existingFiles`.
+ *
+ * @param {string[]} existingFiles
+ * @param {string} defaultFilename
+ * @param {string} ext
+ * @returns {string}
+ */
+function pickNextSolutionFilename(existingFiles, defaultFilename, ext) {
+  const existingSet = new Set(
+    (Array.isArray(existingFiles) ? existingFiles : []).map((name) => String(name).toLowerCase())
+  );
+  if (!existingSet.has(defaultFilename.toLowerCase())) {
+    return defaultFilename;
+  }
+  let index = 2;
+  while (existingSet.has(`solution-${index}.${ext}`.toLowerCase())) {
+    index += 1;
+  }
+  return `solution-${index}.${ext}`;
+}
+
+/**
  * Syncs a normalized coding platform submission to the configured GitHub repository.
  *
  * @param {object} rawSubmission
@@ -40,7 +64,11 @@ export async function syncSubmission(
   rawSubmission,
   { storageArea = chrome.storage.local, clientFactory = createGitHubClient } = {}
 ) {
-  const submission = normalizeSubmission(rawSubmission);
+  const normalized = normalizeSubmission(rawSubmission);
+  const submission =
+    rawSubmission?.approachNotes && !normalized.approachNotes
+      ? { ...normalized, approachNotes: rawSubmission.approachNotes }
+      : normalized;
   const dedupKey = submission.submissionId
     ? `${submission.platform.toLowerCase()}:${submission.submissionId}`
     : '';
@@ -64,6 +92,19 @@ export async function syncSubmission(
         ok: false,
         code: 'NOT_CONFIGURED',
         error: 'GitHub repository is not configured yet. Click to open CodeSync setup.',
+      };
+    }
+
+    const disabledPlatforms = Array.isArray(config.disabledPlatforms)
+      ? config.disabledPlatforms.map((p) => String(p || '').trim().toLowerCase()).filter(Boolean)
+      : [];
+
+    if (!submission.isManual && disabledPlatforms.includes(submission.platform.toLowerCase())) {
+      return {
+        ok: false,
+        skipped: true,
+        code: 'PLATFORM_DISABLED',
+        error: `Auto-sync is disabled for ${submission.platform}.`,
       };
     }
 
@@ -104,26 +145,18 @@ export async function syncSubmission(
           commitUrl: existing?.commitUrl || '',
           solutionUrl: existing?.solutionUrl || '',
           solutionPath: existing?.solutionPath || '',
+          folderPath: existing?.folderPath || '',
         };
       }
     }
 
-    const paths = buildSubmissionPaths(submission, config.basePath);
+    const pathOptions = {
+      basePath: config.basePath,
+      folderPreset: config.folderPreset,
+      folderTemplate: config.folderTemplate,
+    };
+    let paths = buildSubmissionPaths(submission, pathOptions);
     const commitMessage = buildCommitMessage(submission, config.includeStatsInCommit);
-
-    const files = [
-      {
-        path: paths.solutionPath,
-        content: ensureTrailingNewline(submission.code),
-      },
-    ];
-
-    if (config.includeReadme) {
-      files.push({
-        path: paths.readmePath,
-        content: buildProblemReadme(submission),
-      });
-    }
 
     const entryId =
       dedupKey || `${submission.platform.toLowerCase()}:${submission.problemSlug}:${submission.timestamp}`;
@@ -150,6 +183,50 @@ export async function syncSubmission(
 
     try {
       const client = clientFactory(config.token);
+      const branch = config.branch || 'main';
+
+      if (config.keepMultipleApproaches && typeof client.listDirectory === 'function') {
+        let existingFiles = [];
+        try {
+          existingFiles = await client.listDirectory({
+            owner: config.owner,
+            repo: config.repo,
+            branch,
+            path: paths.folderPath,
+          });
+        } catch {
+          // Non-fatal: fall back to default solution filename if listing fails transiently
+          existingFiles = [];
+        }
+
+        const nextFilename = pickNextSolutionFilename(
+          existingFiles,
+          paths.solutionFilename,
+          paths.languageInfo.ext
+        );
+        if (nextFilename !== paths.solutionFilename) {
+          paths = buildSubmissionPaths(submission, {
+            ...pathOptions,
+            solutionFilename: nextFilename,
+          });
+          baseEntry.solutionPath = paths.solutionPath;
+          baseEntry.folderPath = paths.folderPath;
+        }
+      }
+
+      const files = [
+        {
+          path: paths.solutionPath,
+          content: ensureTrailingNewline(submission.code),
+        },
+      ];
+
+      if (config.includeReadme) {
+        files.push({
+          path: paths.readmePath,
+          content: buildProblemReadme(submission),
+        });
+      }
 
       if (config.updateRootReadme !== false) {
         let existingRootReadme = null;
@@ -158,7 +235,7 @@ export async function syncSubmission(
             existingRootReadme = await client.getFileContent({
               owner: config.owner,
               repo: config.repo,
-              branch: config.branch || 'main',
+              branch,
               path: 'README.md',
             });
           } catch {
@@ -190,7 +267,7 @@ export async function syncSubmission(
       const result = await client.commitFiles({
         owner: config.owner,
         repo: config.repo,
-        branch: config.branch || 'main',
+        branch,
         files,
         message: commitMessage,
       });
@@ -217,6 +294,7 @@ export async function syncSubmission(
         commitUrl: result.commitUrl,
         solutionUrl: result.solutionUrl,
         solutionPath: paths.solutionPath,
+        folderPath: paths.folderPath,
         entry: successEntry,
       };
     } catch (err) {
@@ -241,6 +319,105 @@ export async function syncSubmission(
     if (shouldLock) {
       inFlightDedupKeys.delete(dedupKey);
     }
+  }
+}
+
+/**
+ * Patches or appends an "## Approach & Complexity" section onto an already-committed
+ * problem README.md in the configured GitHub repository.
+ *
+ * @param {{
+ *   folderPath: string,
+ *   timeComplexity?: string,
+ *   spaceComplexity?: string,
+ *   notes?: string
+ * }} params
+ * @param {object} [deps]
+ * @param {object} [deps.storageArea]
+ * @param {typeof createGitHubClient} [deps.clientFactory]
+ */
+export async function updateSubmissionNote(
+  { folderPath, timeComplexity = '', spaceComplexity = '', notes = '' } = {},
+  { storageArea = chrome.storage.local, clientFactory = createGitHubClient } = {}
+) {
+  const config = await getConfig(storageArea);
+
+  if (!config.setupComplete || !config.token || !config.owner || !config.repo) {
+    return {
+      ok: false,
+      code: 'NOT_CONFIGURED',
+      error: 'GitHub repository is not configured yet. Click to open CodeSync setup.',
+    };
+  }
+
+  const folderSegments = String(folderPath || '')
+    .trim()
+    .split(/[/\\]+/)
+    .filter(Boolean);
+
+  if (folderSegments.length === 0 || folderSegments.some((seg) => seg === '.' || seg === '..')) {
+    return {
+      ok: false,
+      code: 'INVALID_FOLDER',
+      error: 'A valid problem folder path is required to update approach notes.',
+    };
+  }
+
+  const approachNotes = {
+    timeComplexity: String(timeComplexity || '').trim(),
+    spaceComplexity: String(spaceComplexity || '').trim(),
+    notes: String(notes || '').trim(),
+  };
+
+  if (!approachNotes.timeComplexity && !approachNotes.spaceComplexity && !approachNotes.notes) {
+    return {
+      ok: false,
+      code: 'EMPTY_NOTE',
+      error: 'Please provide complexity or approach notes to save.',
+    };
+  }
+
+  const normalizedFolder = folderSegments.join('/');
+  const readmePath = `${normalizedFolder}/README.md`;
+  const branch = config.branch || 'main';
+
+  try {
+    const client = clientFactory(config.token);
+    let existingReadme = null;
+    if (typeof client.getFileContent === 'function') {
+      existingReadme = await client.getFileContent({
+        owner: config.owner,
+        repo: config.repo,
+        branch,
+        path: readmePath,
+      });
+    }
+
+    const nextReadme = upsertApproachSection(existingReadme || '', approachNotes);
+    const problemFolderLabel = folderSegments[folderSegments.length - 1] || normalizedFolder;
+    const message = `docs: update approach notes for ${problemFolderLabel}`;
+
+    const result = await client.commitFiles({
+      owner: config.owner,
+      repo: config.repo,
+      branch,
+      files: [{ path: readmePath, content: nextReadme }],
+      message,
+    });
+
+    return {
+      ok: true,
+      readmePath,
+      commitSha: result.commitSha,
+      commitUrl: result.commitUrl,
+      readmeUrl: result.solutionUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      code: err?.status ? `GITHUB_${err.status}` : 'UPDATE_NOTE_FAILED',
+      error: err?.message || 'Failed to update approach notes on GitHub.',
+    };
   }
 }
 

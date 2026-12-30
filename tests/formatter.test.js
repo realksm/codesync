@@ -6,7 +6,10 @@ import {
   buildCommitMessage,
   buildProblemReadme,
   buildSubmissionPaths,
+  FOLDER_PRESETS,
   htmlToMarkdown,
+  resolveFolderTemplate,
+  upsertApproachSection,
 } from '../src/shared/formatter.js';
 
 test('resolveLanguage maps platform-specific compiler & editor names across all 6 platforms', () => {
@@ -164,4 +167,173 @@ test('buildCommitMessage formats title with optional runtime and memory stats', 
     false
   );
   assert.equal(withoutStats, 'feat(LeetCode): 0042. Trapping Rain Water [Hard] (C++)');
+});
+
+test('buildSubmissionPaths supports options object with difficulty, topic, flat, custom presets, and custom filename', () => {
+  assert.ok(FOLDER_PRESETS.difficulty);
+  assert.ok(FOLDER_PRESETS.topic);
+  assert.ok(FOLDER_PRESETS.flat);
+  assert.ok(FOLDER_PRESETS.custom);
+
+  const sub = {
+    platform: 'LeetCode',
+    difficulty: 'Medium',
+    problemId: '49',
+    problemSlug: 'group-anagrams',
+    tags: ['Hash Table', 'String'],
+    language: 'python3',
+  };
+
+  const byTopic = buildSubmissionPaths(sub, { folderPreset: 'topic' });
+  assert.equal(byTopic.folderPath, 'LeetCode/Hash-Table/0049-group-anagrams');
+  assert.equal(byTopic.solutionPath, 'LeetCode/Hash-Table/0049-group-anagrams/solution.py');
+
+  const topicFallback = buildSubmissionPaths({ ...sub, tags: [] }, { folderPreset: 'topic' });
+  assert.equal(topicFallback.folderPath, 'LeetCode/General/0049-group-anagrams');
+
+  const flat = buildSubmissionPaths(sub, { basePath: 'dsa', folderPreset: 'flat' });
+  assert.equal(flat.folderPath, 'dsa/LeetCode/0049-group-anagrams');
+
+  const custom = buildSubmissionPaths(sub, {
+    basePath: '/archive/',
+    folderPreset: 'custom',
+    folderTemplate: '{lang}/{platform}/{topic}/{id}-{slug}',
+    solutionFilename: 'solution-2.py',
+  });
+  assert.equal(custom.folderPath, 'archive/Python3/LeetCode/Hash-Table/0049-group-anagrams');
+  assert.equal(custom.solutionFilename, 'solution-2.py');
+  assert.equal(
+    custom.solutionPath,
+    'archive/Python3/LeetCode/Hash-Table/0049-group-anagrams/solution-2.py'
+  );
+  assert.equal(
+    custom.readmePath,
+    'archive/Python3/LeetCode/Hash-Table/0049-group-anagrams/README.md'
+  );
+
+  // Traversal in solutionFilename is stripped to basename safely
+  const safeFile = buildSubmissionPaths(sub, { solutionFilename: '../../evil.py' });
+  assert.equal(safeFile.solutionFilename, 'evil.py');
+  assert.equal(safeFile.solutionPath, 'LeetCode/Medium/0049-group-anagrams/evil.py');
+});
+
+test('resolveFolderTemplate resolves all tokens and blocks path traversal attacks', () => {
+  const sub = {
+    platform: 'LeetCode',
+    difficulty: 'Hard',
+    tags: ['Dynamic Programming'],
+    problemId: '42',
+    problemSlug: 'trapping-rain-water',
+    language: 'cpp',
+  };
+
+  assert.equal(
+    resolveFolderTemplate('{platform}/{difficulty}/{topic}/{id}/{slug}/{folder}/{lang}', sub),
+    'LeetCode/Hard/Dynamic-Programming/0042/trapping-rain-water/0042-trapping-rain-water/C++'
+  );
+
+  // Strips .. and . segments across both forward and back slashes
+  const sanitized = resolveFolderTemplate('../../../etc/{platform}/.././{folder}\\..\\secret', sub);
+  assert.equal(sanitized, 'etc/LeetCode/0042-trapping-rain-water/secret');
+  assert.equal(sanitized.includes('..'), false);
+
+  // Sanitizes malicious token values
+  const malicious = resolveFolderTemplate('{platform}/{slug}', {
+    platform: '../evil',
+    problemSlug: '../../passwd',
+  });
+  assert.equal(malicious.includes('..'), false);
+  assert.equal(malicious, 'evil/passwd');
+
+  // Empty or traversal-only template falls back to default preset
+  assert.equal(resolveFolderTemplate('../../..', sub), 'LeetCode/Hard/0042-trapping-rain-water');
+  assert.equal(resolveFolderTemplate('', sub), 'LeetCode/Hard/0042-trapping-rain-water');
+});
+
+test('buildProblemReadme renders optional Approach & Complexity section without em dashes', () => {
+  const readme = buildProblemReadme({
+    platform: 'LeetCode',
+    problemId: '1',
+    problemTitle: 'Two Sum',
+    problemSlug: 'two-sum',
+    problemUrl: 'https://leetcode.com/problems/two-sum/',
+    difficulty: 'Easy',
+    language: 'python3',
+    descriptionHtml: '<p>Find indices.<img src="https://example.com/diagram.png" /></p>',
+    approachNotes: {
+      timeComplexity: 'O(n)',
+      spaceComplexity: '`O(n)`',
+      notes: 'Store seen values in a hash map for single-pass lookup.',
+    },
+    timestamp: Date.UTC(2026, 11, 30),
+  });
+
+  assert.match(readme, /## Approach & Complexity/);
+  assert.match(readme, /- \*\*Time Complexity:\*\* `O\(n\)`/);
+  assert.match(readme, /- \*\*Space Complexity:\*\* `O\(n\)`/);
+  assert.match(readme, /Store seen values in a hash map for single-pass lookup\./);
+  assert.match(readme, /!\[Problem diagram\]\(https:\/\/example\.com\/diagram\.png\)/);
+  assert.equal(readme.includes('\u2014'), false);
+  // Approach section appears before Problem Statement
+  assert.ok(readme.indexOf('## Approach & Complexity') < readme.indexOf('## Problem Statement'));
+});
+
+test('upsertApproachSection inserts, updates in-place, and handles empty README cleanly', () => {
+  const baseReadme = buildProblemReadme({
+    platform: 'LeetCode',
+    problemId: '1',
+    problemTitle: 'Two Sum',
+    problemSlug: 'two-sum',
+    difficulty: 'Easy',
+    language: 'python3',
+    descriptionHtml: '<p>Return two indices.</p>',
+    timestamp: Date.UTC(2026, 11, 30),
+  });
+
+  // Insert into README that does not have Approach & Complexity yet
+  const inserted = upsertApproachSection(baseReadme, {
+    timeComplexity: 'O(n^2)',
+    spaceComplexity: 'O(1)',
+    notes: 'Nested loop brute force.',
+  });
+  assert.match(inserted, /## Approach & Complexity/);
+  assert.match(inserted, /- \*\*Time Complexity:\*\* `O\(n\^2\)`/);
+  assert.match(inserted, /## Problem Statement/);
+  assert.ok(inserted.indexOf('## Approach & Complexity') < inserted.indexOf('## Problem Statement'));
+  assert.match(inserted, /\*Synced automatically with CodeSync on 2026-12-30\.\*/);
+
+  // Replace existing Approach & Complexity section without duplicating
+  const updated = upsertApproachSection(inserted, {
+    timeComplexity: 'O(n)',
+    spaceComplexity: 'O(n)',
+    notes: 'Hash map complement lookup.',
+  });
+  assert.equal((updated.match(/## Approach & Complexity/g) || []).length, 1);
+  assert.match(updated, /- \*\*Time Complexity:\*\* `O\(n\)`/);
+  assert.match(updated, /Hash map complement lookup\./);
+  assert.equal(updated.includes('Nested loop brute force.'), false);
+  assert.match(updated, /## Problem Statement/);
+  assert.match(updated, /Return two indices\./);
+
+  // Insert before footer when no Problem Statement exists
+  const noDescReadme = buildProblemReadme({
+    platform: 'Codeforces',
+    problemId: '1950A',
+    problemTitle: 'Stair Peak',
+    difficulty: '800',
+    language: 'cpp',
+    timestamp: Date.UTC(2026, 11, 30),
+  });
+  const withNotesBeforeFooter = upsertApproachSection(noDescReadme, { notes: 'Simple branch check.' });
+  assert.ok(
+    withNotesBeforeFooter.indexOf('## Approach & Complexity') <
+      withNotesBeforeFooter.indexOf('---')
+  );
+
+  // Empty README creates standalone Approach & Complexity section
+  const fresh = upsertApproachSection('', { timeComplexity: 'O(log n)' });
+  assert.equal(fresh, '## Approach & Complexity\n\n- **Time Complexity:** `O(log n)`\n');
+
+  // Empty approachNotes leaves existing README untouched
+  assert.equal(upsertApproachSection(baseReadme, {}), baseReadme);
 });

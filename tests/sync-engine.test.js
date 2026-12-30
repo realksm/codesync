@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { retryFailedSync, syncSubmission } from '../src/background/sync-engine.js';
+import {
+  retryFailedSync,
+  syncSubmission,
+  updateSubmissionNote,
+} from '../src/background/sync-engine.js';
+import { DEFAULT_CONFIG, MESSAGE_TYPES } from '../src/shared/constants.js';
 import { computeStats, getHistory, saveConfig } from '../src/shared/storage.js';
 
 function createMemoryStorage() {
@@ -300,4 +305,261 @@ test('syncSubmission skips root README when updateRootReadme is false and preser
     ['LeetCode/Easy/0001-two-sum/solution.py', 'LeetCode/Easy/0001-two-sum/README.md', 'README.md']
   );
   assert.ok(committedFiles[2].content.startsWith('# Custom Portfolio Header\n'));
+});
+
+test('DEFAULT_CONFIG and MESSAGE_TYPES expose Milestone 2-6 fields and message constants', () => {
+  assert.equal(DEFAULT_CONFIG.keepMultipleApproaches, false);
+  assert.equal(DEFAULT_CONFIG.folderPreset, 'difficulty');
+  assert.equal(DEFAULT_CONFIG.folderTemplate, '');
+  assert.deepEqual(DEFAULT_CONFIG.disabledPlatforms, []);
+
+  assert.equal(MESSAGE_TYPES.UPDATE_NOTE, 'CODESYNC_UPDATE_NOTE');
+  assert.equal(MESSAGE_TYPES.TOGGLE_REVIEW, 'CODESYNC_TOGGLE_REVIEW');
+  assert.equal(MESSAGE_TYPES.MARK_REVIEWED, 'CODESYNC_MARK_REVIEWED');
+  assert.equal(MESSAGE_TYPES.START_BACKFILL, 'CODESYNC_START_BACKFILL');
+  assert.equal(MESSAGE_TYPES.GET_BACKFILL_STATUS, 'CODESYNC_GET_BACKFILL_STATUS');
+  assert.equal(MESSAGE_TYPES.CONTROL_BACKFILL, 'CODESYNC_CONTROL_BACKFILL');
+});
+
+test('syncSubmission skips automatic submissions for disabledPlatforms (case-insensitive) but allows manual sync', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      disabledPlatforms: ['leetcode', 'Codeforces'],
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  let commitCalls = 0;
+  const clientFactory = () => ({
+    async commitFiles({ files }) {
+      commitCalls += 1;
+      return {
+        commitSha: 'manual_sha',
+        commitUrl: 'https://github.com/alice/dsa/commit/manual_sha',
+        solutionUrl: `https://github.com/alice/dsa/blob/main/${files[0].path}`,
+      };
+    },
+  });
+
+  const autoRes = await syncSubmission(SAMPLE_SUBMISSION, { storageArea, clientFactory });
+  assert.equal(autoRes.ok, false);
+  assert.equal(autoRes.skipped, true);
+  assert.equal(autoRes.code, 'PLATFORM_DISABLED');
+  assert.equal(commitCalls, 0);
+
+  const manualRes = await syncSubmission(
+    { ...SAMPLE_SUBMISSION, isManual: true },
+    { storageArea, clientFactory }
+  );
+  assert.equal(manualRes.ok, true);
+  assert.equal(commitCalls, 1);
+});
+
+test('syncSubmission passes folderPreset and folderTemplate into buildSubmissionPaths', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      basePath: 'solutions',
+      folderPreset: 'topic',
+      updateRootReadme: false,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  const committedPaths = [];
+  const clientFactory = () => ({
+    async commitFiles({ files }) {
+      committedPaths.push(files[0].path);
+      return {
+        commitSha: 'preset_sha',
+        commitUrl: 'https://github.com/alice/dsa/commit/preset_sha',
+        solutionUrl: `https://github.com/alice/dsa/blob/main/${files[0].path}`,
+      };
+    },
+  });
+
+  await syncSubmission({ ...SAMPLE_SUBMISSION, isManual: true }, { storageArea, clientFactory });
+  assert.equal(committedPaths[0], 'solutions/LeetCode/Array/0001-two-sum/solution.py');
+
+  await saveConfig(
+    {
+      basePath: '',
+      folderPreset: 'custom',
+      folderTemplate: '{platform}/{lang}/{slug}',
+    },
+    storageArea
+  );
+  await syncSubmission({ ...SAMPLE_SUBMISSION, isManual: true }, { storageArea, clientFactory });
+  assert.equal(committedPaths[1], 'LeetCode/Python3/two-sum/solution.py');
+});
+
+test('syncSubmission keeps multiple approaches by picking next unused solution-N.<ext>', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      keepMultipleApproaches: true,
+      updateRootReadme: true,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  let existingDirFiles = ['solution.py', 'solution-2.py', 'README.md'];
+  let listCalls = 0;
+  let capturedCommit = null;
+
+  const clientFactory = () => ({
+    async listDirectory({ path }) {
+      listCalls += 1;
+      assert.equal(path, 'LeetCode/Easy/0001-two-sum');
+      return existingDirFiles;
+    },
+    async getFileContent() {
+      return null;
+    },
+    async commitFiles(params) {
+      capturedCommit = params;
+      return {
+        commitSha: 'multi_sha',
+        commitUrl: 'https://github.com/alice/dsa/commit/multi_sha',
+        solutionUrl: `https://github.com/alice/dsa/blob/main/${params.files[0].path}`,
+      };
+    },
+  });
+
+  const res = await syncSubmission(
+    {
+      ...SAMPLE_SUBMISSION,
+      isManual: true,
+      approachNotes: {
+        timeComplexity: 'O(n)',
+        spaceComplexity: 'O(n)',
+        notes: 'Single-pass hash map.',
+      },
+    },
+    { storageArea, clientFactory }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(listCalls, 1);
+  assert.equal(res.solutionPath, 'LeetCode/Easy/0001-two-sum/solution-3.py');
+  assert.equal(capturedCommit.files[0].path, 'LeetCode/Easy/0001-two-sum/solution-3.py');
+  assert.match(capturedCommit.files[1].content, /## Approach & Complexity/);
+  assert.match(capturedCommit.files[1].content, /Single-pass hash map\./);
+  assert.match(capturedCommit.files[2].content, /\[solution-3\.py\]/);
+
+  // Different language in same folder should still start at solution.cpp
+  existingDirFiles = ['solution.py', 'README.md'];
+  const cppRes = await syncSubmission(
+    { ...SAMPLE_SUBMISSION, language: 'cpp', isManual: true },
+    { storageArea, clientFactory }
+  );
+  assert.equal(cppRes.solutionPath, 'LeetCode/Easy/0001-two-sum/solution.cpp');
+});
+
+test('updateSubmissionNote patches existing problem README.md and validates inputs', async () => {
+  const storageArea = createMemoryStorage();
+
+  const unconfigured = await updateSubmissionNote(
+    { folderPath: 'LeetCode/Easy/0001-two-sum', notes: 'Test' },
+    { storageArea }
+  );
+  assert.equal(unconfigured.ok, false);
+  assert.equal(unconfigured.code, 'NOT_CONFIGURED');
+
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  const badPath = await updateSubmissionNote(
+    { folderPath: '../secret/path', notes: 'Test' },
+    { storageArea }
+  );
+  assert.equal(badPath.ok, false);
+  assert.equal(badPath.code, 'INVALID_FOLDER');
+
+  const emptyNote = await updateSubmissionNote(
+    { folderPath: 'LeetCode/Easy/0001-two-sum', timeComplexity: '  ', notes: '' },
+    { storageArea }
+  );
+  assert.equal(emptyNote.ok, false);
+  assert.equal(emptyNote.code, 'EMPTY_NOTE');
+
+  let storedReadme =
+    '# [1. Two Sum](https://leetcode.com/problems/two-sum/)\n\n## Problem Statement\n\nFind two numbers.\n\n---\n*Synced automatically with CodeSync on 2026-12-30.*\n';
+  let lastCommit = null;
+
+  const clientFactory = () => ({
+    async getFileContent({ path }) {
+      assert.equal(path, 'LeetCode/Easy/0001-two-sum/README.md');
+      return storedReadme;
+    },
+    async commitFiles(params) {
+      lastCommit = params;
+      storedReadme = params.files[0].content;
+      return {
+        commitSha: 'note_sha_1',
+        commitUrl: 'https://github.com/alice/dsa/commit/note_sha_1',
+        solutionUrl: 'https://github.com/alice/dsa/blob/main/LeetCode/Easy/0001-two-sum/README.md',
+      };
+    },
+  });
+
+  const first = await updateSubmissionNote(
+    {
+      folderPath: 'LeetCode/Easy/0001-two-sum',
+      timeComplexity: 'O(n)',
+      spaceComplexity: 'O(n)',
+      notes: 'Hash map for O(1) complement lookup.',
+    },
+    { storageArea, clientFactory }
+  );
+
+  assert.equal(first.ok, true);
+  assert.equal(first.commitSha, 'note_sha_1');
+  assert.equal(lastCommit.files.length, 1);
+  assert.equal(lastCommit.files[0].path, 'LeetCode/Easy/0001-two-sum/README.md');
+  assert.match(storedReadme, /## Approach & Complexity/);
+  assert.match(storedReadme, /- \*\*Time Complexity:\*\* `O\(n\)`/);
+  assert.match(storedReadme, /Hash map for O\(1\) complement lookup\./);
+  assert.match(storedReadme, /## Problem Statement/);
+
+  // Re-updating patches the existing Approach & Complexity section cleanly in-place
+  const second = await updateSubmissionNote(
+    {
+      folderPath: 'LeetCode/Easy/0001-two-sum',
+      timeComplexity: 'O(n log n)',
+      spaceComplexity: 'O(1)',
+      notes: 'Sort and use two pointers.',
+    },
+    { storageArea, clientFactory }
+  );
+
+  assert.equal(second.ok, true);
+  assert.equal((storedReadme.match(/## Approach & Complexity/g) || []).length, 1);
+  assert.match(storedReadme, /- \*\*Time Complexity:\*\* `O\(n log n\)`/);
+  assert.match(storedReadme, /Sort and use two pointers\./);
+  assert.equal(storedReadme.includes('Hash map for O(1) complement lookup.'), false);
 });
