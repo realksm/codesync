@@ -1,7 +1,41 @@
 import { MESSAGE_TYPES } from '../shared/constants.js';
+import {
+  buildActivityHeatmap,
+  getDueReviews,
+  getReviewItems,
+  getReviewKey,
+  MS_PER_DAY,
+  REVIEW_INTERVAL_DAYS,
+} from '../shared/review-scheduler.js';
 import { initTheme } from '../shared/theme.js';
 
 initTheme(document.getElementById('theme-toggle-btn'));
+
+const ALL_PLATFORM_IDS = [
+  'leetcode',
+  'geeksforgeeks',
+  'codeforces',
+  'hackerrank',
+  'codechef',
+  'neetcode',
+  'takeuforward',
+  'atcoder',
+  'cses',
+  'code360',
+];
+
+const PLATFORM_SHORT_LABELS = {
+  leetcode: 'LeetCode',
+  geeksforgeeks: 'GFG',
+  codeforces: 'CF',
+  hackerrank: 'HR',
+  codechef: 'CC',
+  neetcode: 'NC',
+  takeuforward: 'TUF',
+  atcoder: 'AC',
+  cses: 'CSES',
+  code360: 'C360',
+};
 
 const els = {
   openSettingsBtn: document.getElementById('open-settings-btn'),
@@ -23,6 +57,17 @@ const els = {
   barHard: document.getElementById('bar-hard'),
   barOther: document.getElementById('bar-other'),
 
+  streakCurrent: document.getElementById('streak-current'),
+  streakLongest: document.getElementById('streak-longest'),
+  heatmapGrid: document.getElementById('heatmap-grid'),
+  heatmapTotal: document.getElementById('heatmap-total'),
+  heatmapActiveDays: document.getElementById('heatmap-active-days'),
+  heatmapDetail: document.getElementById('heatmap-detail'),
+
+  reviewDuePill: document.getElementById('review-due-pill'),
+  reviewQueueList: document.getElementById('review-queue-list'),
+  filterDueCount: document.getElementById('filter-due-count'),
+
   quickAutoPush: document.getElementById('quick-auto-push'),
   quickFloatingBtn: document.getElementById('quick-floating-btn'),
 
@@ -31,6 +76,9 @@ const els = {
   clearCancelBtn: document.getElementById('clear-cancel-btn'),
   platformFilterBar: document.getElementById('platform-filter-bar'),
   historyList: document.getElementById('history-list'),
+
+  footerPlatformCount: document.getElementById('footer-platform-count'),
+  footerStatusDot: document.getElementById('footer-status-dot'),
 };
 
 const numberFormatter = new Intl.NumberFormat();
@@ -38,10 +86,18 @@ const relativeTimeFormatter =
   typeof Intl.RelativeTimeFormat === 'function'
     ? new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' })
     : null;
+const heatmapDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
 
 let fullHistory = [];
+let reviewMap = {};
 let activeFilter = 'all';
+let showAllDue = false;
 let clearTimer = null;
+let defaultHeatmapDetail = 'Hover a square to inspect daily sync count.';
 
 function sendBg(type, payload = {}) {
   return new Promise((resolve) => {
@@ -75,22 +131,358 @@ function formatRelativeTime(ts) {
   return relativeTimeFormatter ? relativeTimeFormatter.format(-diffDay, 'day') : `${diffDay}d ago`;
 }
 
+function formatHeatmapDate(isoDate) {
+  const ms = Date.parse(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return isoDate;
+  return heatmapDateFormatter.format(new Date(ms));
+}
+
 function difficultyBadgeClass(diff) {
   const d = String(diff || '').toLowerCase();
   if (d === 'easy' || d === 'school' || d === 'basic') return 'badge-easy';
-  if (d === 'medium') return 'badge-medium';
-  if (d === 'hard') return 'badge-hard';
+  if (d === 'medium' || d === 'moderate') return 'badge-medium';
+  if (d === 'hard' || d === 'ninja') return 'badge-hard';
   return 'badge-neutral';
 }
 
 function shortPlatformName(platform) {
-  if (platform === 'GeeksforGeeks') return 'GFG';
-  if (platform === 'Codeforces') return 'CF';
-  if (platform === 'HackerRank') return 'HR';
-  if (platform === 'CodeChef') return 'CC';
-  if (platform === 'NeetCode') return 'NC';
-  if (platform === 'TakeUForward') return 'TUF';
+  const key = String(platform || '').trim().toLowerCase();
+  if (PLATFORM_SHORT_LABELS[key]) {
+    return PLATFORM_SHORT_LABELS[key];
+  }
   return platform || 'LeetCode';
+}
+
+function resolveFolderPath(item) {
+  if (!item || typeof item !== 'object') return '';
+  if (typeof item.folderPath === 'string' && item.folderPath.trim()) {
+    return item.folderPath.trim();
+  }
+  if (typeof item.solutionPath === 'string' && item.solutionPath.includes('/')) {
+    const derived = item.solutionPath.split('/').slice(0, -1).join('/').trim();
+    if (derived) return derived;
+  }
+  return item.key || getReviewKey(item);
+}
+
+function createFlagIconSvg(filled = false) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '10');
+  svg.setAttribute('height', '10');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z');
+  const line = document.createElementNS(ns, 'line');
+  line.setAttribute('x1', '4');
+  line.setAttribute('y1', '22');
+  line.setAttribute('x2', '4');
+  line.setAttribute('y2', '15');
+
+  svg.appendChild(path);
+  svg.appendChild(line);
+  return svg;
+}
+
+function formatReviewDueLabel(review, now = Date.now()) {
+  if (!review) return '';
+  if (review.mastered) return 'Mastered';
+  if (!Number.isFinite(review.nextReviewAt)) return 'Flagged';
+
+  const diffMs = review.nextReviewAt - now;
+  if (diffMs <= 0) {
+    const overdueDays = Math.floor(Math.abs(diffMs) / MS_PER_DAY);
+    return overdueDays >= 1 ? `Overdue ${overdueDays}d` : 'Due today';
+  }
+  const days = Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
+  return `Due in ${days}d`;
+}
+
+function formatReviewStageLabel(review) {
+  const stage = Number.isInteger(review?.stage) ? review.stage : 0;
+  const interval = REVIEW_INTERVAL_DAYS[Math.min(stage, REVIEW_INTERVAL_DAYS.length - 1)] || 3;
+  return `S${Math.min(stage + 1, REVIEW_INTERVAL_DAYS.length)}/${REVIEW_INTERVAL_DAYS.length} (${interval}d)`;
+}
+
+function findReviewForHistoryItem(item) {
+  if (!item) return null;
+  const byKey = reviewMap[getReviewKey(item)];
+  if (byKey) return byKey;
+
+  const folder = resolveFolderPath(item);
+  if (folder && reviewMap[folder]) return reviewMap[folder];
+
+  for (const candidate of Object.values(reviewMap)) {
+    if (folder && candidate?.folderPath && candidate.folderPath === folder) {
+      return candidate;
+    }
+  }
+  if (item.review && typeof item.review === 'object') {
+    return item.review;
+  }
+  return null;
+}
+
+function findHistoryMatchForReview(review) {
+  if (!review) return null;
+  const reviewKey = review.key || getReviewKey(review);
+  return (
+    fullHistory.find(
+      (entry) =>
+        (review.folderPath && entry.folderPath === review.folderPath) ||
+        getReviewKey(entry) === reviewKey
+    ) || null
+  );
+}
+
+async function resolveReviewMap(stateRes, history) {
+  const merged = {};
+
+  const upsert = (rawKey, rawItem) => {
+    if (!rawItem || typeof rawItem !== 'object') return;
+    const key = rawItem.key || rawKey || getReviewKey(rawItem);
+    if (!key) return;
+    merged[key] = { ...rawItem, key };
+  };
+
+  if (stateRes?.reviews && typeof stateRes.reviews === 'object') {
+    if (Array.isArray(stateRes.reviews)) {
+      for (const item of stateRes.reviews) upsert('', item);
+    } else {
+      for (const [k, item] of Object.entries(stateRes.reviews)) upsert(k, item);
+    }
+  } else {
+    try {
+      const stored = await getReviewItems();
+      for (const [k, item] of Object.entries(stored)) upsert(k, item);
+    } catch {
+      // Non-fatal if storage is unavailable in isolated preview contexts
+    }
+  }
+
+  for (const entry of history) {
+    if (entry?.review && typeof entry.review === 'object') {
+      const key = entry.review.key || getReviewKey(entry);
+      upsert(key, {
+        platform: entry.platform,
+        problemId: entry.problemId,
+        problemTitle: entry.problemTitle,
+        problemSlug: entry.problemSlug,
+        problemUrl: entry.problemUrl,
+        difficulty: entry.difficulty,
+        folderPath: resolveFolderPath(entry),
+        ...entry.review,
+        key,
+      });
+    }
+  }
+
+  // Enrich review items with matching history metadata (folderPath, problemUrl)
+  for (const [key, item] of Object.entries(merged)) {
+    const match = history.find(
+      (entry) =>
+        (item.folderPath && entry.folderPath === item.folderPath) ||
+        getReviewKey(entry) === key
+    );
+    if (match) {
+      merged[key] = {
+        ...item,
+        folderPath: item.folderPath || resolveFolderPath(match),
+        problemUrl: item.problemUrl || match.problemUrl || '',
+        problemTitle: item.problemTitle || match.problemTitle || match.problemSlug || '',
+        problemId: item.problemId || match.problemId || '',
+        platform: item.platform || match.platform || 'LeetCode',
+        difficulty: item.difficulty || match.difficulty || 'Unrated',
+      };
+    }
+  }
+
+  return merged;
+}
+
+function renderPlatformFooterAndChips(disabledPlatforms) {
+  const disabledSet = new Set(
+    (Array.isArray(disabledPlatforms) ? disabledPlatforms : [])
+      .map((id) => String(id || '').trim().toLowerCase())
+      .filter((id) => ALL_PLATFORM_IDS.includes(id))
+  );
+
+  const activeCount = Math.max(0, ALL_PLATFORM_IDS.length - disabledSet.size);
+  els.footerPlatformCount.textContent = `${activeCount} ${activeCount === 1 ? 'Platform' : 'Platforms'} Active`;
+  els.footerStatusDot.classList.toggle('muted', activeCount === 0);
+
+  for (const chip of els.platformFilterBar.querySelectorAll('.filter-chip[data-platform-id]')) {
+    const platformId = chip.getAttribute('data-platform-id') || '';
+    const isDisabled = disabledSet.has(platformId);
+    chip.classList.toggle('is-disabled-platform', isDisabled);
+    if (isDisabled) {
+      chip.setAttribute('title', `${chip.getAttribute('data-filter') || platformId} is disabled in Settings`);
+    } else {
+      chip.removeAttribute('title');
+    }
+  }
+}
+
+function renderHeatmap() {
+  const heatmap = buildActivityHeatmap(fullHistory, { weeks: 12, utc: true });
+
+  els.streakCurrent.textContent = `${numberFormatter.format(heatmap.currentStreak)}d`;
+  els.streakLongest.textContent = `${numberFormatter.format(heatmap.longestStreak)}d`;
+  els.heatmapTotal.textContent = numberFormatter.format(heatmap.totalInWindow);
+  els.heatmapActiveDays.textContent = numberFormatter.format(heatmap.activeDays);
+
+  defaultHeatmapDetail =
+    heatmap.totalInWindow > 0
+      ? `${numberFormatter.format(heatmap.totalInWindow)} synced across ${numberFormatter.format(heatmap.activeDays)} active ${heatmap.activeDays === 1 ? 'day' : 'days'} in 12w`
+      : 'No synced solutions in the last 12 weeks yet.';
+  els.heatmapDetail.textContent = defaultHeatmapDetail;
+
+  els.heatmapGrid.innerHTML = '';
+  const fragment = document.createDocumentFragment();
+
+  for (const day of heatmap.days) {
+    const cell = document.createElement('span');
+    cell.className = 'heatmap-cell';
+    cell.setAttribute('role', 'gridcell');
+    cell.setAttribute('data-level', String(day.level));
+    const dateLabel = formatHeatmapDate(day.date);
+    const solveCopy =
+      day.count === 0
+        ? 'No synced solutions'
+        : `${numberFormatter.format(day.count)} synced ${day.count === 1 ? 'solution' : 'solutions'}`;
+    const tooltip = `${dateLabel} (${day.date}): ${solveCopy}`;
+    cell.setAttribute('title', tooltip);
+    cell.setAttribute('aria-label', tooltip);
+    cell.dataset.detail = `${dateLabel}: ${solveCopy}`;
+    fragment.appendChild(cell);
+  }
+
+  els.heatmapGrid.appendChild(fragment);
+}
+
+function renderReviewQueue() {
+  const now = Date.now();
+  const scheduled = getDueReviews(reviewMap, now);
+  const dueNow = scheduled.filter((item) => item.isDue);
+  const upcoming = scheduled.filter((item) => !item.isDue);
+
+  els.reviewDuePill.textContent = `${numberFormatter.format(dueNow.length)} due`;
+  els.reviewDuePill.classList.toggle('has-due', dueNow.length > 0);
+
+  els.filterDueCount.textContent = numberFormatter.format(dueNow.length);
+  els.filterDueCount.classList.toggle('has-due', dueNow.length > 0);
+
+  els.reviewQueueList.innerHTML = '';
+
+  if (dueNow.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'review-empty';
+    if (upcoming.length > 0) {
+      const nextItem = upcoming[0];
+      const nextLabel = formatReviewDueLabel(nextItem, now);
+      empty.textContent = `All caught up. Next review ${nextLabel.toLowerCase()} (${upcoming.length} flagged).`;
+    } else {
+      empty.textContent = 'Flag any synced problem below to queue 3d / 7d / 14d / 30d reviews.';
+    }
+    els.reviewQueueList.appendChild(empty);
+    return;
+  }
+
+  const visibleDue = showAllDue ? dueNow : dueNow.slice(0, 5);
+
+  for (const item of visibleDue) {
+    const row = document.createElement('div');
+    row.className = 'review-item';
+
+    const main = document.createElement('div');
+    main.className = 'review-item-main';
+
+    const titleText = `${item.problemId ? `${item.problemId}. ` : ''}${item.problemTitle || item.problemSlug}`;
+    let titleEl;
+    if (item.problemUrl) {
+      titleEl = document.createElement('a');
+      titleEl.href = item.problemUrl;
+      titleEl.target = '_blank';
+      titleEl.rel = 'noopener noreferrer';
+    } else {
+      titleEl = document.createElement('div');
+    }
+    titleEl.className = 'review-item-title';
+    titleEl.textContent = titleText;
+    titleEl.setAttribute('title', titleText);
+
+    const meta = document.createElement('div');
+    meta.className = 'review-item-meta';
+
+    const platBadge = document.createElement('span');
+    platBadge.className = 'badge badge-neutral';
+    platBadge.setAttribute('translate', 'no');
+    platBadge.textContent = shortPlatformName(item.platform);
+    meta.appendChild(platBadge);
+
+    const stageEl = document.createElement('span');
+    stageEl.textContent = formatReviewStageLabel(item);
+    meta.appendChild(stageEl);
+
+    const dueTag = document.createElement('span');
+    dueTag.className = 'review-due-tag';
+    dueTag.textContent = formatReviewDueLabel(item, now);
+    meta.appendChild(dueTag);
+
+    main.appendChild(titleEl);
+    main.appendChild(meta);
+
+    const reviewBtn = document.createElement('button');
+    reviewBtn.type = 'button';
+    reviewBtn.className = 'review-action-btn';
+    reviewBtn.textContent = 'Mark Reviewed';
+    reviewBtn.setAttribute('aria-label', `Mark ${titleText} as reviewed`);
+    reviewBtn.addEventListener('click', async () => {
+      reviewBtn.disabled = true;
+      reviewBtn.textContent = 'Saving...';
+      try {
+        const historyMatch = findHistoryMatchForReview(item);
+        const folderPath = item.folderPath || resolveFolderPath(historyMatch || item);
+        const reviewKey = item.key || getReviewKey(item);
+        await sendBg(MESSAGE_TYPES.MARK_REVIEWED, {
+          folderPath,
+          reviewKey,
+          key: reviewKey,
+        });
+        await loadState();
+      } finally {
+        if (reviewBtn.isConnected) {
+          reviewBtn.disabled = false;
+          reviewBtn.textContent = 'Mark Reviewed';
+        }
+      }
+    });
+
+    row.appendChild(main);
+    row.appendChild(reviewBtn);
+    els.reviewQueueList.appendChild(row);
+  }
+
+  if (dueNow.length > 5) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'text-btn';
+    moreBtn.textContent = showAllDue
+      ? 'Show fewer due items'
+      : `Show all ${numberFormatter.format(dueNow.length)} due items`;
+    moreBtn.addEventListener('click', () => {
+      showAllDue = !showAllDue;
+      renderReviewQueue();
+    });
+    els.reviewQueueList.appendChild(moreBtn);
+  }
 }
 
 function resetClearConfirm() {
@@ -103,32 +495,62 @@ function resetClearConfirm() {
   els.clearHistoryBtn.classList.toggle('hidden', fullHistory.length === 0);
 }
 
+function renderEmptyHistory(message) {
+  els.historyList.innerHTML = '';
+  const empty = document.createElement('div');
+  empty.className = 'empty-history';
+  empty.textContent = message;
+  els.historyList.appendChild(empty);
+}
+
 function renderHistory() {
   resetClearConfirm();
 
-  const filtered =
-    activeFilter === 'all'
-      ? fullHistory
-      : fullHistory.filter(
-          (item) => String(item.platform || 'LeetCode').toLowerCase() === activeFilter.toLowerCase()
-        );
+  let filtered;
+  if (activeFilter === 'all') {
+    filtered = fullHistory;
+  } else if (activeFilter === 'review') {
+    filtered = fullHistory
+      .filter((item) => {
+        const review = findReviewForHistoryItem(item);
+        return Boolean(review && !review.mastered);
+      })
+      .sort((a, b) => {
+        const ra = findReviewForHistoryItem(a);
+        const rb = findReviewForHistoryItem(b);
+        return (ra?.nextReviewAt || Number.MAX_SAFE_INTEGER) - (rb?.nextReviewAt || Number.MAX_SAFE_INTEGER);
+      });
+  } else {
+    filtered = fullHistory.filter(
+      (item) => String(item.platform || 'LeetCode').toLowerCase() === activeFilter.toLowerCase()
+    );
+  }
 
   if (fullHistory.length === 0) {
-    els.historyList.innerHTML =
-      '<div class="empty-history">No submissions synced yet. Submit an accepted solution on any supported platform or click the floating Push button.</div>';
+    renderEmptyHistory(
+      'No submissions synced yet. Submit an accepted solution on any supported platform or click the floating Push button.'
+    );
     return;
   }
 
   if (filtered.length === 0) {
-    els.historyList.innerHTML = `<div class="empty-history">No synced submissions for ${activeFilter} yet.</div>`;
+    if (activeFilter === 'review') {
+      renderEmptyHistory('No problems flagged for review yet. Click Flag on any synced submission.');
+    } else {
+      renderEmptyHistory(`No synced submissions for ${activeFilter} yet.`);
+    }
     return;
   }
 
   els.historyList.innerHTML = '';
+  const now = Date.now();
 
   for (const item of filtered.slice(0, 25)) {
     const card = document.createElement('div');
     card.className = `history-item${item.status === 'failed' ? ' failed' : ''}`;
+
+    const review = findReviewForHistoryItem(item);
+    const isFlagged = Boolean(review && !review.mastered);
 
     const top = document.createElement('div');
     top.className = 'history-top';
@@ -136,9 +558,57 @@ function renderHistory() {
     const title = document.createElement('div');
     title.className = 'history-title';
     const prefix = item.problemId ? `${item.problemId}. ` : '';
-    title.textContent = `${prefix}${item.problemTitle}`;
+    const displayTitle = `${prefix}${item.problemTitle}`;
+    title.textContent = displayTitle;
 
     const actionWrap = document.createElement('div');
+    actionWrap.className = 'history-actions';
+
+    if (item.status === 'synced') {
+      const flagBtn = document.createElement('button');
+      flagBtn.type = 'button';
+      flagBtn.className = `review-flag-btn${isFlagged ? ' flagged' : ''}`;
+      flagBtn.setAttribute('aria-pressed', String(isFlagged));
+      flagBtn.setAttribute(
+        'aria-label',
+        isFlagged ? `Unflag ${displayTitle} from review queue` : `Flag ${displayTitle} for review`
+      );
+      flagBtn.setAttribute(
+        'title',
+        isFlagged ? 'Remove from spaced-repetition review queue' : 'Flag for spaced review (3d / 7d / 14d / 30d)'
+      );
+      flagBtn.appendChild(createFlagIconSvg(isFlagged));
+      const flagText = document.createElement('span');
+      flagText.textContent = isFlagged ? 'Flagged' : 'Flag';
+      flagBtn.appendChild(flagText);
+
+      flagBtn.addEventListener('click', async () => {
+        flagBtn.disabled = true;
+        try {
+          const folderPath = resolveFolderPath(item);
+          const reviewKey = getReviewKey(item);
+          await sendBg(MESSAGE_TYPES.TOGGLE_REVIEW, {
+            folderPath,
+            reviewKey,
+            key: reviewKey,
+            platform: item.platform,
+            problemId: item.problemId,
+            problemTitle: item.problemTitle,
+            problemSlug: item.problemSlug,
+            problemUrl: item.problemUrl,
+            difficulty: item.difficulty,
+          });
+          await loadState();
+        } finally {
+          if (flagBtn.isConnected) {
+            flagBtn.disabled = false;
+          }
+        }
+      });
+
+      actionWrap.appendChild(flagBtn);
+    }
+
     if (item.status === 'synced' && (item.commitUrl || item.solutionUrl)) {
       const link = document.createElement('a');
       link.className = 'history-link';
@@ -156,7 +626,7 @@ function renderHistory() {
       retryBtn.textContent = 'Retry';
       retryBtn.addEventListener('click', async () => {
         retryBtn.disabled = true;
-        retryBtn.textContent = 'Retrying…';
+        retryBtn.textContent = 'Retrying...';
         await sendBg(MESSAGE_TYPES.RETRY_SYNC, { entryId: item.id });
         await loadState();
       });
@@ -201,7 +671,12 @@ function renderHistory() {
       tags.appendChild(lang);
     }
 
-    if (item.runtime) {
+    if (review) {
+      const reviewTag = document.createElement('span');
+      reviewTag.className = 'review-next-pill';
+      reviewTag.textContent = formatReviewDueLabel(review, now);
+      tags.appendChild(reviewTag);
+    } else if (item.runtime) {
       const rt = document.createElement('span');
       rt.textContent = item.runtime;
       tags.appendChild(rt);
@@ -224,6 +699,9 @@ async function loadState() {
 
   const { config, history = [], stats = {} } = res;
   fullHistory = history;
+  reviewMap = await resolveReviewMap(res, history);
+
+  renderPlatformFooterAndChips(config?.disabledPlatforms);
 
   const isConfigured = Boolean(config?.setupComplete && config?.hasToken && config?.owner && config?.repo);
 
@@ -259,8 +737,22 @@ async function loadState() {
   els.quickAutoPush.checked = config.autoPushOnAccepted !== false;
   els.quickFloatingBtn.checked = config.showFloatingButton !== false;
 
+  renderHeatmap();
+  renderReviewQueue();
   renderHistory();
 }
+
+// Heatmap hover readout
+els.heatmapGrid.addEventListener('mouseover', (e) => {
+  const cell = e.target instanceof Element ? e.target.closest('.heatmap-cell') : null;
+  if (cell?.dataset?.detail) {
+    els.heatmapDetail.textContent = cell.dataset.detail;
+  }
+});
+
+els.heatmapGrid.addEventListener('mouseleave', () => {
+  els.heatmapDetail.textContent = defaultHeatmapDetail;
+});
 
 // Navigation & Settings
 els.openSettingsBtn.addEventListener('click', openSetupPage);
@@ -277,7 +769,7 @@ els.quickFloatingBtn.addEventListener('change', async () => {
   await sendBg(MESSAGE_TYPES.SAVE_CONFIG, { showFloatingButton: els.quickFloatingBtn.checked });
 });
 
-// Platform filter chips
+// Platform & Review filter chips
 els.platformFilterBar.addEventListener('click', (e) => {
   const chip = e.target instanceof Element ? e.target.closest('.filter-chip') : null;
   if (!chip) return;

@@ -29,20 +29,20 @@
           title="Repository &amp; Sync Settings"
           aria-label="Open Settings"
         >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
         </button>
       </div>
     </header>
@@ -58,10 +58,13 @@
           <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="16" height="16" alt="" />
           <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="16" height="16" alt="" />
           <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/cses.svg" width="16" height="16" alt="" />
+          <img class="logo-adaptive" src="../assets/logos/code360.svg" width="16" height="16" alt="" />
         </div>
         <h1>Connect Your GitHub Repo</h1>
         <p>
-          Pick a target repository once. Accepted solutions across all 7 platforms commit automatically with a
+          Pick a target repository once. Accepted solutions across all 10 platforms commit automatically with a
           README and stats.
         </p>
         <button type="button" id="start-setup-btn" class="btn btn-primary full-width">
@@ -128,6 +131,69 @@
           </div>
         </section>
 
+        <!-- 12-Week Monochrome Activity Heatmap & Streak Strip -->
+        <section class="heatmap-card" aria-label="12-week solve activity and streaks">
+          <div class="heatmap-head">
+            <h2 class="section-title">12-Week Activity</h2>
+            <div class="streak-strip">
+              <span class="streak-metric">
+                <span class="streak-label">Streak</span>
+                <span class="streak-val" id="streak-current">0d</span>
+              </span>
+              <span class="streak-sep" aria-hidden="true">/</span>
+              <span class="streak-metric">
+                <span class="streak-label">Best</span>
+                <span class="streak-val" id="streak-longest">0d</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="heatmap-body">
+            <div
+              id="heatmap-grid"
+              class="heatmap-grid"
+              role="grid"
+              aria-label="12-week monochrome activity heatmap"
+            ></div>
+            <div class="heatmap-meta">
+              <div class="heatmap-stat-row">
+                <span class="heatmap-stat-label">12w syncs</span>
+                <span class="heatmap-stat-val" id="heatmap-total">0</span>
+              </div>
+              <div class="heatmap-stat-row">
+                <span class="heatmap-stat-label">Active days</span>
+                <span class="heatmap-stat-val" id="heatmap-active-days">0</span>
+              </div>
+              <div class="heatmap-legend" aria-hidden="true">
+                <span>Less</span>
+                <span class="legend-cells">
+                  <span class="heatmap-cell" data-level="0"></span>
+                  <span class="heatmap-cell" data-level="1"></span>
+                  <span class="heatmap-cell" data-level="2"></span>
+                  <span class="heatmap-cell" data-level="3"></span>
+                  <span class="heatmap-cell" data-level="4"></span>
+                </span>
+                <span>More</span>
+              </div>
+            </div>
+          </div>
+          <div id="heatmap-detail" class="heatmap-detail" aria-live="polite">
+            Hover a square to inspect daily sync count.
+          </div>
+        </section>
+
+        <!-- Spaced-Repetition Due for Review Queue -->
+        <section class="review-card" aria-label="Spaced-repetition review queue">
+          <div class="review-head">
+            <div class="review-head-left">
+              <h2 class="section-title">Due for Review</h2>
+              <span id="review-due-pill" class="due-pill" aria-live="polite">0 due</span>
+            </div>
+            <span class="review-schedule-hint" title="Spaced-repetition intervals">3d / 7d / 14d / 30d</span>
+          </div>
+          <div id="review-queue-list" class="review-queue-list" aria-live="polite"></div>
+        </section>
+
         <section class="toggles-card" aria-label="Quick sync settings">
           <label class="toggle-row" for="quick-auto-push">
             <span>Auto-Push on Accepted</span>
@@ -145,7 +211,7 @@
           </label>
         </section>
 
-        <section aria-label="Recent synced submissions">
+        <section class="recent-section" aria-label="Recent synced submissions">
           <div class="section-head">
             <h2 class="section-title">Recent Syncs</h2>
             <div class="confirm-inline" id="clear-controls">
@@ -155,35 +221,71 @@
             </div>
           </div>
 
-          <div class="filter-bar" id="platform-filter-bar" role="group" aria-label="Filter by platform">
+          <div class="filter-bar" id="platform-filter-bar" role="group" aria-label="Filter submissions">
             <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All</button>
-            <button type="button" class="filter-chip" data-filter="LeetCode" aria-pressed="false" translate="no">
+            <button
+              type="button"
+              id="filter-due-chip"
+              class="filter-chip"
+              data-filter="review"
+              aria-pressed="false"
+            >
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                <line x1="4" y1="22" x2="4" y2="15"></line>
+              </svg>
+              <span>Review</span>
+              <span id="filter-due-count" class="chip-count">0</span>
+            </button>
+            <button type="button" class="filter-chip" data-filter="LeetCode" data-platform-id="leetcode" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="12" height="12" alt="" aria-hidden="true" />
               LeetCode
             </button>
-            <button type="button" class="filter-chip" data-filter="GeeksforGeeks" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="GeeksforGeeks" data-platform-id="geeksforgeeks" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="12" height="12" alt="" aria-hidden="true" />
               GFG
             </button>
-            <button type="button" class="filter-chip" data-filter="Codeforces" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="Codeforces" data-platform-id="codeforces" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="12" height="12" alt="" aria-hidden="true" />
               CF
             </button>
-            <button type="button" class="filter-chip" data-filter="HackerRank" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="HackerRank" data-platform-id="hackerrank" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="12" height="12" alt="" aria-hidden="true" />
               HR
             </button>
-            <button type="button" class="filter-chip" data-filter="CodeChef" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="CodeChef" data-platform-id="codechef" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="12" height="12" alt="" aria-hidden="true" />
               CC
             </button>
-            <button type="button" class="filter-chip" data-filter="NeetCode" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="NeetCode" data-platform-id="neetcode" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="12" height="12" alt="" aria-hidden="true" />
               NC
             </button>
-            <button type="button" class="filter-chip" data-filter="TakeUForward" aria-pressed="false" translate="no">
+            <button type="button" class="filter-chip" data-filter="TakeUForward" data-platform-id="takeuforward" aria-pressed="false" translate="no">
               <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="12" height="12" alt="" aria-hidden="true" />
               TUF
+            </button>
+            <button type="button" class="filter-chip" data-filter="AtCoder" data-platform-id="atcoder" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="12" height="12" alt="" aria-hidden="true" />
+              AC
+            </button>
+            <button type="button" class="filter-chip" data-filter="CSES" data-platform-id="cses" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/cses.svg" width="12" height="12" alt="" aria-hidden="true" />
+              CSES
+            </button>
+            <button type="button" class="filter-chip" data-filter="Code360" data-platform-id="code360" aria-pressed="false" translate="no">
+              <img class="logo-adaptive" src="../assets/logos/code360.svg" width="12" height="12" alt="" aria-hidden="true" />
+              C360
             </button>
           </div>
 
@@ -193,7 +295,10 @@
     </main>
 
     <footer class="footer">
-      <span class="footer-status"><span class="footer-dot" aria-hidden="true"></span>7 Platforms Active</span>
+      <span class="footer-status" id="footer-platform-status">
+        <span class="footer-dot" id="footer-status-dot" aria-hidden="true"></span>
+        <span id="footer-platform-count">10 Platforms Active</span>
+      </span>
       <button type="button" id="footer-settings-btn" class="footer-link-btn">Settings</button>
     </footer>
 
