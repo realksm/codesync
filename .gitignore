@@ -7,6 +7,9 @@ palette-preview.html
 node_modules/
 npm-debug.log*
 
+# Build & release artifacts
+dist/
+
 # OS & editor files
 .DS_Store
 Thumbs.db
