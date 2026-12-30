@@ -529,7 +529,7 @@ export function createBackfillManager({
             notify();
           };
 
-          const fetched = await itemsOrFetcher(onFetchProgress);
+          const fetched = await itemsOrFetcher(onFetchProgress, run.abortController.signal);
           rawCandidates = Array.isArray(fetched)
             ? fetched
             : Array.isArray(fetched?.submissions)

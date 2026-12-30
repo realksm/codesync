@@ -20,10 +20,7 @@ import {
   markReviewed,
   toggleReviewFlag,
 } from '../shared/review-scheduler.js';
-import {
-  createBackfillManager,
-  LEETCODE_BACKFILL_SCRIPT,
-} from './backfill-engine.js';
+import { createBackfillManager } from './backfill-engine.js';
 import { createGitHubClient } from './github-client.js';
 import {
   retryFailedSync,
@@ -151,10 +148,115 @@ const PLATFORM_INJECTIONS = [
 
 let backfillManager = null;
 
+const LEETCODE_QUESTION_DATA_QUERY = `query questionData($titleSlug: String!) {
+  question(titleSlug: $titleSlug) {
+    questionFrontendId
+    title
+    titleSlug
+    difficulty
+    content
+    topicTags {
+      name
+    }
+  }
+}`;
+
+/**
+ * Fetches a single page from LeetCode's /api/submissions/ endpoint inside an authenticated tab.
+ * Self-contained so Chrome can serialize it for chrome.scripting.executeScript.
+ */
+async function fetchLeetCodeSubmissionsPageInTab(offset, limit, lastKey) {
+  const qs = new URLSearchParams({
+    offset: String(offset),
+    limit: String(limit),
+  });
+  if (lastKey) qs.set('lastkey', String(lastKey));
+
+  const res = await fetch(`https://leetcode.com/api/submissions/?${qs.toString()}`, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    return { ok: false, status: res.status };
+  }
+
+  const data = await res.json();
+  return { ok: true, status: res.status, data };
+}
+
+/**
+ * Fetches LeetCode question metadata (frontend ID, difficulty, tags, HTML statement)
+ * lazily per unique problem slug. Non-fatal on network/rate-limit errors.
+ */
+async function fetchLeetCodeQuestionMeta(titleSlug, cacheMap) {
+  const cleanSlug = String(titleSlug || '').trim();
+  if (!cleanSlug) return null;
+  if (cacheMap.has(cleanSlug)) return cacheMap.get(cleanSlug);
+
+  try {
+    const res = await fetch('https://leetcode.com/graphql', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        operationName: 'questionData',
+        query: LEETCODE_QUESTION_DATA_QUERY,
+        variables: { titleSlug: cleanSlug },
+      }),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const q = json?.data?.question || null;
+    if (q) cacheMap.set(cleanSlug, q);
+    return q;
+  } catch {
+    return null;
+  }
+}
+
+const backfillQuestionCache = new Map();
+
 function getBackfillManager() {
   if (!backfillManager) {
     backfillManager = createBackfillManager({
-      syncFn: (submission, deps) => syncSubmission({ ...submission, isManual: true }, deps),
+      syncFn: async (submission, deps) => {
+        let enriched = submission;
+        if (
+          submission &&
+          submission.platform === 'LeetCode' &&
+          submission.problemSlug &&
+          (!submission.problemId || !submission.descriptionHtml || submission.difficulty === 'Unrated')
+        ) {
+          const question = await fetchLeetCodeQuestionMeta(
+            submission.problemSlug,
+            backfillQuestionCache
+          );
+          if (question) {
+            enriched = {
+              ...submission,
+              problemId:
+                question.questionFrontendId != null
+                  ? String(question.questionFrontendId).trim()
+                  : submission.problemId,
+              problemTitle: String(question.title || submission.problemTitle || submission.problemSlug).trim(),
+              difficulty: String(question.difficulty || submission.difficulty || 'Unrated').trim(),
+              tags: Array.isArray(question.topicTags)
+                ? question.topicTags.map((t) => String(t?.name || '').trim()).filter(Boolean)
+                : submission.tags,
+              descriptionHtml:
+                typeof question.content === 'string' && question.content
+                  ? question.content
+                  : submission.descriptionHtml,
+            };
+          }
+        }
+        return syncSubmission({ ...enriched, isManual: true }, deps);
+      },
     });
   }
   return backfillManager;
@@ -697,20 +799,52 @@ async function handleMessage(message, sender) {
         ? pushedStore[STORAGE_KEYS.PUSHED_SUBMISSIONS]
         : [];
 
-      const fetchSubmissions = async (onProgress) => {
-        if (typeof onProgress === 'function') {
-          onProgress({ currentProblem: 'Connecting to leetcode.com...' });
-        }
+      const existingIds = new Set(
+        existingSubmissionIds.map((id) => String(id).trim().toLowerCase())
+      );
 
-        const existingTabs = await chrome.tabs.query({ url: ['https://leetcode.com/*'] });
-        let targetTab =
-          existingTabs.find((t) => typeof t.id === 'number' && !t.discarded) || null;
+      const fetchSubmissions = async (onProgress, signal) => {
+        const updateProgress = (msg) => {
+          if (typeof onProgress === 'function') {
+            onProgress({ currentProblem: msg });
+          }
+        };
+
+        const sleepAbortable = (ms) =>
+          new Promise((resolve) => {
+            if (signal?.aborted) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => {
+              signal?.removeEventListener?.('abort', onAbort);
+              resolve();
+            }, ms);
+            const onAbort = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            signal?.addEventListener?.('abort', onAbort, { once: true });
+          });
+
+        const pageSize = 20;
+        const maxPages = Math.min(40, Math.max(10, Math.ceil(maxCount / 4)));
+        const accepted = [];
+        const seenProblemLang = new Set();
+        const seenSubmissionIds = new Set();
+
+        let targetTab = null;
         let createdTempTabId = null;
+        let useTabContext = false;
 
-        try {
+        async function ensureLeetCodeTab() {
+          if (targetTab && typeof targetTab.id === 'number') return targetTab;
+          const existingTabs = await chrome.tabs.query({ url: ['https://leetcode.com/*'] });
+          targetTab = existingTabs.find((t) => typeof t.id === 'number' && !t.discarded) || null;
           if (!targetTab) {
+            updateProgress('Opening leetcode.com session...');
             const created = await chrome.tabs.create({
-              url: 'https://leetcode.com/problemset/',
+              url: 'https://leetcode.com/submissions/',
               active: false,
             });
             if (!created || typeof created.id !== 'number') {
@@ -724,32 +858,165 @@ async function handleMessage(message, sender) {
           } else if (targetTab.status !== 'complete') {
             await waitForTabComplete(targetTab.id);
           }
+          return targetTab;
+        }
 
-          if (typeof onProgress === 'function') {
-            onProgress({ currentProblem: 'Fetching accepted LeetCode submissions...' });
-          }
-
-          const injectionResults = await chrome.scripting.executeScript({
-            target: { tabId: targetTab.id },
-            world: 'MAIN',
-            func: LEETCODE_BACKFILL_SCRIPT,
-            args: [
-              {
-                limit: maxCount,
-                maxCount,
-                latestPerProblem,
-                existingSubmissionIds,
-              },
-            ],
+        async function fetchSubmissionsPage(offset, lastKey) {
+          const qs = new URLSearchParams({
+            offset: String(offset),
+            limit: String(pageSize),
           });
+          if (lastKey) qs.set('lastkey', String(lastKey));
 
-          const submissions = injectionResults?.[0]?.result;
-          if (!Array.isArray(submissions)) {
-            throw new Error(
-              'Could not read submissions from leetcode.com. Open leetcode.com, sign in, and retry.'
-            );
+          if (!useTabContext) {
+            try {
+              const res = await fetch(`https://leetcode.com/api/submissions/?${qs.toString()}`, {
+                method: 'GET',
+                credentials: 'include',
+                cache: 'no-store',
+                signal,
+              });
+              if (res.ok) {
+                const data = await res.json();
+                return { ok: true, status: res.status, data };
+              }
+              if (res.status === 429) {
+                return { ok: false, status: 429 };
+              }
+              // 401/403 in service worker -> retry once inside an actual leetcode.com tab context
+              useTabContext = true;
+            } catch {
+              if (signal?.aborted) return { ok: false, status: 0, aborted: true };
+              useTabContext = true;
+            }
           }
-          return submissions;
+
+          const tab = await ensureLeetCodeTab();
+          if (signal?.aborted) return { ok: false, status: 0, aborted: true };
+          const results = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            world: 'MAIN',
+            func: fetchLeetCodeSubmissionsPageInTab,
+            args: [offset, pageSize, lastKey || ''],
+          });
+          return results?.[0]?.result || { ok: false, status: 0 };
+        }
+
+        try {
+          updateProgress('Scanning LeetCode submissions (page 1)...');
+
+          let offset = 0;
+          let lastKey = '';
+          let hasNext = true;
+
+          for (let page = 0; page < maxPages && hasNext && accepted.length < maxCount; page++) {
+            if (signal?.aborted) break;
+
+            let pageRes = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              pageRes = await fetchSubmissionsPage(offset, lastKey);
+              if (pageRes?.aborted || signal?.aborted) break;
+              if (pageRes?.ok) break;
+              if (pageRes?.status === 429 && attempt < 2) {
+                const waitSec = 2 * (attempt + 1);
+                updateProgress(`LeetCode rate limited - waiting ${waitSec}s before page ${page + 1}...`);
+                await sleepAbortable(waitSec * 1000);
+                continue;
+              }
+              break;
+            }
+
+            if (signal?.aborted || pageRes?.aborted) break;
+
+            if (!pageRes?.ok) {
+              if (page === 0) {
+                if (pageRes?.status === 401 || pageRes?.status === 403) {
+                  throw new Error(
+                    'Please sign in to leetcode.com in Chrome, then click Start Import again.'
+                  );
+                }
+                throw new Error(
+                  `Could not read LeetCode submissions (HTTP ${pageRes?.status || 'network'}). Open leetcode.com, sign in, and retry.`
+                );
+              }
+              break;
+            }
+
+            const dump = Array.isArray(pageRes.data?.submissions_dump)
+              ? pageRes.data.submissions_dump
+              : [];
+            if (dump.length === 0) break;
+
+            for (const row of dump) {
+              if (accepted.length >= maxCount) break;
+              if (String(row?.status_display || '').toLowerCase() !== 'accepted') continue;
+
+              const subId = String(row.id || '').trim();
+              const slug = String(row.title_slug || '').trim();
+              const code = typeof row.code === 'string' ? row.code : '';
+              if (!subId || !slug || !code.trim()) continue;
+
+              if (seenSubmissionIds.has(subId)) continue;
+              seenSubmissionIds.add(subId);
+
+              const lang = String(row.lang || row.lang_name || 'text').trim();
+              if (latestPerProblem) {
+                const plKey = `${slug.toLowerCase()}:${lang.toLowerCase()}`;
+                if (seenProblemLang.has(plKey)) continue;
+                seenProblemLang.add(plKey);
+              }
+
+              if (
+                existingIds.has(subId.toLowerCase()) ||
+                existingIds.has(`leetcode:${subId.toLowerCase()}`)
+              ) {
+                continue;
+              }
+
+              const rawTs = Number(row.timestamp ?? 0);
+              const timestampMs =
+                Number.isFinite(rawTs) && rawTs > 0
+                  ? rawTs < 1e12
+                    ? rawTs * 1000
+                    : rawTs
+                  : Date.now();
+
+              accepted.push({
+                platform: 'LeetCode',
+                submissionId: subId,
+                problemId: '',
+                problemTitle: String(row.title || slug).trim(),
+                problemSlug: slug,
+                problemUrl: `https://leetcode.com/problems/${slug}/`,
+                difficulty: 'Unrated',
+                tags: [],
+                language: lang,
+                code,
+                descriptionHtml: '',
+                status: 'Accepted',
+                runtime: String(row.runtime || '').trim(),
+                runtimePercentile: null,
+                memory: String(row.memory || '').trim(),
+                memoryPercentile: null,
+                isManual: true,
+                timestamp: timestampMs,
+              });
+            }
+
+            hasNext = Boolean(pageRes.data?.has_next);
+            lastKey = typeof pageRes.data?.last_key === 'string' ? pageRes.data.last_key : '';
+            offset += dump.length;
+
+            updateProgress(
+              `Scanning LeetCode history (page ${page + 1}, ${accepted.length} new accepted)...`
+            );
+
+            if (hasNext && accepted.length < maxCount) {
+              await sleepAbortable(350);
+            }
+          }
+
+          return accepted;
         } finally {
           if (createdTempTabId !== null) {
             chrome.tabs.remove(createdTempTabId).catch(() => {});

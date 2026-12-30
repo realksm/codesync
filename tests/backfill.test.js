@@ -576,3 +576,29 @@ test('cancel wakes default sleep timer immediately without waiting for long dela
   assert.deepEqual(pushed, ['601']);
   assert.ok(elapsed < 2000, `Expected immediate cancellation, took ${elapsed}ms`);
 });
+
+test('cancel aborts async fetcher via AbortSignal while scanning pages', async () => {
+  let receivedSignal = null;
+  const manager = createBackfillManager({
+    storageArea: createMemoryStorage(),
+    sleepFn: async () => {},
+    syncFn: async () => ({ ok: true }),
+  });
+
+  const runPromise = manager.start(async (onProgress, signal) => {
+    receivedSignal = signal;
+    onProgress({ currentProblem: 'Scanning page 1...' });
+    await new Promise((resolve) => {
+      if (signal.aborted) resolve();
+      else signal.addEventListener('abort', resolve, { once: true });
+    });
+    return [];
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  manager.cancel();
+
+  const finalStatus = await runPromise;
+  assert.equal(finalStatus.status, 'cancelled');
+  assert.equal(receivedSignal?.aborted, true);
+});
