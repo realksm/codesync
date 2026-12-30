@@ -92,6 +92,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
     let response;
     try {
       response = await fetchImpl(url, {
+        cache: 'no-store',
         ...options,
         headers,
       });
@@ -302,7 +303,7 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
     const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     const encodedBranch = encodeURIComponent(branch);
 
-    const attemptAtomicCommit = async () => {
+    const attemptAtomicCommit = async (staleHeadSha = null) => {
       // 1. Resolve branch HEAD ref
       let headSha;
       try {
@@ -314,6 +315,20 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
           return pushViaContentsApi({ owner, repo, branch, files, message });
         }
         throw err;
+      }
+
+      // If a previous attempt failed with 422 and git/ref still returned the same SHA,
+      // query the branches endpoint directly for the authoritative HEAD commit SHA.
+      if (staleHeadSha && headSha === staleHeadSha) {
+        try {
+          const branchRes = await request(`${repoPath}/branches/${encodedBranch}`);
+          const authoritativeSha = branchRes.data?.commit?.sha;
+          if (authoritativeSha) {
+            headSha = authoritativeSha;
+          }
+        } catch {
+          // Ignore and proceed with headSha
+        }
       }
 
       if (!headSha) {
@@ -364,13 +379,20 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       const newCommitSha = newCommitRes.data.sha;
 
       // 6. Fast-forward branch ref to new commit
-      await request(`${repoPath}/git/refs/heads/${encodedBranch}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          sha: newCommitSha,
-          force: false,
-        }),
-      });
+      try {
+        await request(`${repoPath}/git/refs/heads/${encodedBranch}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            sha: newCommitSha,
+            force: false,
+          }),
+        });
+      } catch (err) {
+        if (err instanceof GitHubApiError && err.status === 422) {
+          err.failedHeadSha = headSha;
+        }
+        throw err;
+      }
 
       const primaryFile = files[0].path;
       return {
@@ -380,14 +402,21 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       };
     };
 
-    try {
-      return await attemptAtomicCommit();
-    } catch (err) {
-      // Retry once if remote branch moved between ref read and ref update (422)
-      if (err instanceof GitHubApiError && err.status === 422) {
-        return attemptAtomicCommit();
+    let lastFailedHeadSha = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await attemptAtomicCommit(lastFailedHeadSha);
+      } catch (err) {
+        if (err instanceof GitHubApiError && err.status === 422) {
+          lastFailedHeadSha = err.failedHeadSha || lastFailedHeadSha;
+          if (attempt < 2) {
+            continue;
+          }
+          // Final fallback: Contents API lets GitHub resolve the branch HEAD server-side.
+          return pushViaContentsApi({ owner, repo, branch, files, message });
+        }
+        throw err;
       }
-      throw err;
     }
   }
 

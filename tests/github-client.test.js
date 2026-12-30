@@ -210,3 +210,60 @@ test('listDirectory returns file names in a folder and [] on 404 or 409', async 
     (err) => err instanceof GitHubApiError && err.status === 500
   );
 });
+
+test('commitFiles sends cache: no-store and recovers from 422 non-fast-forward using fresh branch HEAD', async () => {
+  const seenCaches = [];
+  let patchCount = 0;
+
+  const mockFetch = async (url, init = {}) => {
+    seenCaches.push(init.cache);
+
+    // Simulate stale git/ref returning head_old even on retry
+    if (url.endsWith('/git/ref/heads/main')) {
+      return jsonResponse({ object: { sha: 'head_old' } });
+    }
+    // Authoritative branches endpoint has the fresh HEAD SHA
+    if (url.endsWith('/branches/main')) {
+      return jsonResponse({ commit: { sha: 'head_fresh' } });
+    }
+    if (url.endsWith('/git/commits/head_old')) {
+      return jsonResponse({ tree: { sha: 'tree_old' } });
+    }
+    if (url.endsWith('/git/commits/head_fresh')) {
+      return jsonResponse({ tree: { sha: 'tree_fresh' } });
+    }
+    if (url.endsWith('/git/blobs') && init.method === 'POST') {
+      return jsonResponse({ sha: 'blob_readme' }, 201);
+    }
+    if (url.endsWith('/git/trees') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      return jsonResponse({ sha: body.base_tree === 'tree_fresh' ? 'new_tree_fresh' : 'new_tree_old' }, 201);
+    }
+    if (url.endsWith('/git/commits') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      return jsonResponse({ sha: body.parents[0] === 'head_fresh' ? 'commit_fresh' : 'commit_old' }, 201);
+    }
+    if (url.endsWith('/git/refs/heads/main') && init.method === 'PATCH') {
+      patchCount += 1;
+      const body = JSON.parse(init.body);
+      if (body.sha === 'commit_old') {
+        return jsonResponse({ message: 'Update is not a fast forward' }, 422);
+      }
+      return jsonResponse({ object: { sha: body.sha } });
+    }
+    throw new Error(`Unexpected request: ${init.method || 'GET'} ${url}`);
+  };
+
+  const client = createGitHubClient('ghp_testtoken123', mockFetch);
+  const result = await client.commitFiles({
+    owner: 'alice',
+    repo: 'dsa',
+    branch: 'main',
+    message: 'docs: update approach notes',
+    files: [{ path: 'LeetCode/Easy/0001-two-sum/README.md', content: '# Notes\n' }],
+  });
+
+  assert.equal(patchCount, 2);
+  assert.equal(result.commitSha, 'commit_fresh');
+  assert.ok(seenCaches.every((c) => c === 'no-store'), 'All GitHub API requests must bypass browser HTTP cache');
+});
