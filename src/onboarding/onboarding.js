@@ -150,6 +150,9 @@ const els = {
   panelExisting: document.getElementById('panel-existing'),
   panelCreate: document.getElementById('panel-create'),
 
+  repoSearchRow: document.getElementById('repo-search-row'),
+  repoAutoNote: document.getElementById('repo-auto-note'),
+  refreshSingleRepoBtn: document.getElementById('refresh-single-repo-btn'),
   repoSearch: document.getElementById('repo-search'),
   refreshReposBtn: document.getElementById('refresh-repos-btn'),
   repoList: document.getElementById('repo-list'),
@@ -476,7 +479,11 @@ function updatePreview() {
 }
 
 function renderRepoList() {
-  const query = els.repoSearch.value.trim().toLowerCase();
+  const isSingleScopedRepo = state.repos.length === 1;
+  els.repoSearchRow?.classList.toggle('hidden', isSingleScopedRepo);
+  els.repoAutoNote?.classList.toggle('hidden', !isSingleScopedRepo);
+
+  const query = isSingleScopedRepo ? '' : els.repoSearch.value.trim().toLowerCase();
   const filtered = state.repos.filter(
     (r) =>
       r.fullName.toLowerCase().includes(query) ||
@@ -537,11 +544,13 @@ function renderRepoList() {
   }
 }
 
-async function selectRepository(repo) {
+async function selectRepository(repo, { preserveBranch = false } = {}) {
   state.selectedOwner = repo.owner;
   state.selectedRepo = repo.name;
-  state.branch = repo.defaultBranch || 'main';
-  els.branchInput.value = state.branch;
+  if (!preserveBranch || !els.branchInput.value.trim()) {
+    state.branch = repo.defaultBranch || 'main';
+    els.branchInput.value = state.branch;
+  }
 
   renderRepoList();
   updatePreview();
@@ -567,22 +576,46 @@ async function selectRepository(repo) {
   }
 }
 
-async function loadRepositories() {
+async function loadRepositories({ preserveSavedBranch = false } = {}) {
   els.refreshReposBtn.disabled = true;
   els.refreshReposBtn.textContent = 'Loading…';
+  if (els.refreshSingleRepoBtn) {
+    els.refreshSingleRepoBtn.disabled = true;
+    els.refreshSingleRepoBtn.textContent = 'Loading…';
+  }
 
   const res = await sendBg(MESSAGE_TYPES.LIST_REPOS, getEffectiveTokenPayload());
 
   els.refreshReposBtn.disabled = false;
   els.refreshReposBtn.textContent = 'Refresh';
+  if (els.refreshSingleRepoBtn) {
+    els.refreshSingleRepoBtn.disabled = false;
+    els.refreshSingleRepoBtn.textContent = 'Refresh';
+  }
 
   if (!res.ok) {
     showBanner('error', res.error || 'Could not load repositories. Check your token permissions and try again.');
-    return;
+    return null;
   }
 
   state.repos = res.repos || [];
+
+  // When a fine-grained PAT is scoped to a single repository, auto-select it cleanly
+  // so the user does not need to search or pick it manually.
+  if (state.repos.length === 1) {
+    const onlyRepo = state.repos[0];
+    const alreadySelected =
+      state.selectedOwner.toLowerCase() === onlyRepo.owner.toLowerCase() &&
+      state.selectedRepo.toLowerCase() === onlyRepo.name.toLowerCase();
+    els.repoSearch.value = '';
+    setFieldError(els.repoSearch, els.repoError, '');
+    switchRepoTab('existing');
+    await selectRepository(onlyRepo, { preserveBranch: preserveSavedBranch && alreadySelected });
+    return { autoSelectedRepo: onlyRepo };
+  }
+
   renderRepoList();
+  return { autoSelectedRepo: null };
 }
 
 async function handleVerifyToken() {
@@ -620,8 +653,16 @@ async function handleVerifyToken() {
 
   updateAccountBar();
   updateConnectionBadge(false);
-  showBanner('success', `Verified GitHub account @${res.user.login}. Choose or create your repository below.`);
-  await loadRepositories();
+  const loadResult = await loadRepositories();
+  if (loadResult?.autoSelectedRepo) {
+    const repo = loadResult.autoSelectedRepo;
+    showBanner(
+      'success',
+      `Verified @${res.user.login} and auto-selected ${repo.fullName} (${els.branchInput.value || repo.defaultBranch || 'main'}). Click "Save Configuration" to finish.`
+    );
+  } else if (loadResult !== null) {
+    showBanner('success', `Verified GitHub account @${res.user.login}. Choose or create your repository below.`);
+  }
 }
 
 async function handleCreateRepo() {
@@ -1067,7 +1108,7 @@ async function hydrateInitialState() {
 
   const tasks = [pollBackfillStatus()];
   if (state.hasSavedToken) {
-    tasks.push(loadRepositories());
+    tasks.push(loadRepositories({ preserveSavedBranch: true }));
   }
   await Promise.all(tasks);
 }
@@ -1082,7 +1123,8 @@ els.toggleTokenBtn.addEventListener('click', () => {
 });
 
 els.verifyTokenBtn.addEventListener('click', handleVerifyToken);
-els.refreshReposBtn.addEventListener('click', loadRepositories);
+els.refreshReposBtn.addEventListener('click', () => loadRepositories());
+els.refreshSingleRepoBtn?.addEventListener('click', () => loadRepositories());
 els.createRepoBtn.addEventListener('click', handleCreateRepo);
 els.saveConfigBtn.addEventListener('click', handleSaveConfig);
 
