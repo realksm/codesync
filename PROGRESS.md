@@ -8,7 +8,7 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 | --- | --- | --- |
 | **Current Release** | `v2.0.0` (Milestones 1-7 Shipped) | https://github.com/realksm/codesync |
 | **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
-| **Automated Tests** | 55 / 55 passing | `npm test` across 7 suites (zero external dependencies) |
+| **Automated Tests** | 56 / 56 passing | `npm test` across 7 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
@@ -55,7 +55,7 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] **Milestone 5 — One-Click LeetCode Backfill**: Added `src/background/backfill-engine.js` with rate-limited queue, exponential backoff on 429/403, deduplication, and self-contained LeetCode GraphQL page fetcher, wired to `START_BACKFILL` / `GET_BACKFILL_STATUS` / `CONTROL_BACKFILL` and Pause / Resume / Cancel controls in Settings.
 - [x] **Milestone 6 — 10 Active Platforms & Per-Platform Toggles**: Added **AtCoder**, **CSES**, and **Code360 / Coding Ninjas** adapters (`src/platforms/{atcoder,cses,code360}/*`) and monochrome SVG logos (`src/assets/logos/{atcoder,cses,code360}.svg`), bringing the active roster to 10 platforms, plus `disabledPlatforms` enforcement across Settings, Popup, widget dock, and `sync-engine.js`.
 - [x] **Milestone 7 — Chrome Web Store Launch Readiness**: Added `PRIVACY.md` and zero-dependency release packager (`scripts/package-extension.mjs`, `npm run package` -> `dist/codesync-v2.0.0.zip`). Brand rename is intentionally held pending the user's choice of name.
-- [x] Expanded automated test suite to **55 / 55 passing** across 7 test files; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
+- [x] Expanded automated test suite to **56 / 56 passing** across 7 test files; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
 
 ---
 

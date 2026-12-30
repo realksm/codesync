@@ -252,8 +252,8 @@ export async function getReviewItems(storageArea) {
 
 /**
  * Toggles the review flag for a problem entry in storage.
- * Newly flagged items start at stage 0 with nextReviewAt = now + 3 days.
- * Already flagged items are removed from the review queue.
+ * Newly flagged (or previously mastered) items start at stage 0 with nextReviewAt = now + 3 days.
+ * Active flagged items are removed from the review queue.
  *
  * @param {object} problemEntry
  * @param {object} [storageArea]
@@ -266,7 +266,7 @@ export async function toggleReviewFlag(problemEntry, storageArea, now = Date.now
   const current = await getReviewItems(area);
   const next = { ...current };
 
-  if (Object.prototype.hasOwnProperty.call(next, key)) {
+  if (Object.prototype.hasOwnProperty.call(next, key) && !next[key]?.mastered) {
     delete next[key];
     await area.set({ [STORAGE_KEY]: next });
     return {

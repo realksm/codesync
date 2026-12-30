@@ -154,7 +154,7 @@ let backfillManager = null;
 function getBackfillManager() {
   if (!backfillManager) {
     backfillManager = createBackfillManager({
-      syncFn: syncSubmission,
+      syncFn: (submission, deps) => syncSubmission({ ...submission, isManual: true }, deps),
     });
   }
   return backfillManager;

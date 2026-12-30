@@ -379,3 +379,31 @@ test('buildActivityHeatmap handles leap-year boundaries, custom weeks, and ignor
   assert.equal(heatmap.currentStreak, 3);
   assert.equal(heatmap.longestStreak, 3);
 });
+
+test('toggleReviewFlag cleanly re-flags a mastered item at stage 0 on first toggle', async () => {
+  const storageArea = createMemoryStorage();
+  const t0 = Date.UTC(2026, 9, 1, 10, 0, 0);
+  const key = getReviewKey(TWO_SUM_ENTRY);
+
+  await toggleReviewFlag(TWO_SUM_ENTRY, storageArea, t0);
+  await markReviewed(key, storageArea, t0 + 3 * MS_PER_DAY);
+  await markReviewed(key, storageArea, t0 + 10 * MS_PER_DAY);
+  await markReviewed(key, storageArea, t0 + 24 * MS_PER_DAY);
+  const mastered = await markReviewed(key, storageArea, t0 + 54 * MS_PER_DAY);
+  assert.equal(mastered.item.mastered, true);
+
+  // Toggling a mastered item should immediately re-flag it at stage 0 (not delete it)
+  const tReflag = t0 + 60 * MS_PER_DAY;
+  const reflagged = await toggleReviewFlag(TWO_SUM_ENTRY, storageArea, tReflag);
+  assert.equal(reflagged.flagged, true);
+  assert.equal(reflagged.item.stage, 0);
+  assert.equal(reflagged.item.mastered, false);
+  assert.equal(reflagged.item.reviewCount, 0);
+  assert.equal(reflagged.item.nextReviewAt, tReflag + 3 * MS_PER_DAY);
+
+  // Toggling again while active unflags and removes it
+  const unflagged = await toggleReviewFlag(TWO_SUM_ENTRY, storageArea, tReflag + 1000);
+  assert.equal(unflagged.flagged, false);
+  assert.equal(unflagged.item, null);
+  assert.deepEqual(await getReviewItems(storageArea), {});
+});

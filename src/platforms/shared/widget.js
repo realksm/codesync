@@ -779,7 +779,7 @@
         const hasNotes = hasApproachNotes(currentSyncedEntry.approachNotes);
         noteBtnEl.textContent = hasNotes ? 'Edit Note' : 'Add Note';
 
-        const isFlagged = Boolean(currentSyncedEntry.review);
+        const isFlagged = Boolean(currentSyncedEntry.review && !currentSyncedEntry.review.mastered);
         reviewBtnEl.textContent = isFlagged ? 'Flagged' : 'Flag for Review';
         reviewBtnEl.classList.toggle('active', isFlagged);
         reviewBtnEl.setAttribute('aria-pressed', String(isFlagged));
@@ -1011,9 +1011,12 @@
                 label: hasApproachNotes(currentSyncedEntry.approachNotes) ? 'Edit Note' : 'Add Note',
                 onClick: () => openNotePopover(),
               });
+              const isToastFlagged = Boolean(
+                currentSyncedEntry.review && !currentSyncedEntry.review.mastered
+              );
               toastActions.push({
-                label: currentSyncedEntry.review ? 'Flagged' : 'Flag for Review',
-                active: Boolean(currentSyncedEntry.review),
+                label: isToastFlagged ? 'Flagged' : 'Flag for Review',
+                active: isToastFlagged,
                 keepOpen: true,
                 onClick: async (btnEl) => {
                   const toggleRes = await toggleReviewForCurrent();

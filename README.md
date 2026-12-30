@@ -136,7 +136,7 @@ codesync/
 │   ├── onboarding/                     # Setup & settings workbench (templates, multiple approaches, toggles, backfill)
 │   ├── popup/                          # Toolbar dashboard (KPIs, 12-week heatmap, review queue, 10-platform filters)
 │   └── shared/                         # Constants, languages, formatter, readme-index, review-scheduler, storage, theme
-└── tests/                              # Node.js built-in test runner suites (55 tests across 7 files, zero deps)
+└── tests/                              # Node.js built-in test runner suites (56 tests across 7 files, zero deps)
 ```
 
 ## Adding Another Platform
@@ -150,7 +150,7 @@ codesync/
 Requires Node.js 20+ (uses the built-in `node:test` runner with zero external packages):
 
 ```bash
-# Run all unit tests (55 tests across 7 suites)
+# Run all unit tests (56 tests across 7 suites)
 npm test
 
 # Build a clean Chrome Web Store release archive in dist/codesync-v2.0.0.zip
