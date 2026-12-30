@@ -62,6 +62,14 @@ const PLATFORM_SAMPLES = {
     difficulty: 'Medium',
     language: 'python3',
   },
+  TakeUForward: {
+    platform: 'TakeUForward',
+    problemId: '',
+    problemTitle: 'Largest Element in an Array',
+    problemSlug: 'largest-element',
+    difficulty: 'Easy',
+    language: 'cpp',
+  },
 };
 
 const els = {
@@ -546,7 +554,7 @@ async function handleSaveConfig() {
   updatePreview();
   showBanner(
     'success',
-    `Ready! Accepted solutions across all 6 platforms will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
+    `Ready! Accepted solutions across all 7 platforms will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
     true
   );
 }

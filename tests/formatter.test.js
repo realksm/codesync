@@ -28,7 +28,7 @@ test('resolveLanguage maps platform-specific compiler & editor names across all 
   assert.deepEqual(resolveLanguage(''), { name: 'Unknown', ext: 'txt', highlight: 'text' });
 });
 
-test('buildSubmissionPaths builds clean folders for all 6 platforms', () => {
+test('buildSubmissionPaths builds clean folders for all 7 platforms', () => {
   assert.equal(
     buildSubmissionPaths({
       platform: 'GeeksforGeeks',
@@ -68,6 +68,16 @@ test('buildSubmissionPaths builds clean folders for all 6 platforms', () => {
       language: 'Python',
     }).solutionPath,
     'NeetCode/Medium/group-anagrams/solution.py'
+  );
+  assert.equal(
+    buildSubmissionPaths({
+      platform: 'TakeUForward',
+      difficulty: 'Easy',
+      problemId: '',
+      problemSlug: 'largest-element',
+      language: 'C++',
+    }).solutionPath,
+    'TakeUForward/Easy/largest-element/solution.cpp'
   );
 });
 

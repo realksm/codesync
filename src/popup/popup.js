@@ -89,6 +89,7 @@ function shortPlatformName(platform) {
   if (platform === 'HackerRank') return 'HR';
   if (platform === 'CodeChef') return 'CC';
   if (platform === 'NeetCode') return 'NC';
+  if (platform === 'TakeUForward') return 'TUF';
   return platform || 'LeetCode';
 }
 

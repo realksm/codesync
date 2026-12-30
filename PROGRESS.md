@@ -7,7 +7,7 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 | Area | Status | Details |
 | --- | --- | --- |
 | **Current Release** | `v1.3.0` (Milestone 1 Complete) | https://github.com/realksm/codesync |
-| **Active Platforms** | 6 / 9 planned | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode |
+| **Active Platforms** | 7 / 10 planned | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward |
 | **Automated Tests** | 23 / 23 passing | `npm test` (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Next Milestone** | Milestone 2 | Multiple Approaches + Approach Notes & Complexity Tagging |
@@ -44,6 +44,9 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] Wired atomic root `README.md` updates into `src/background/sync-engine.js` (committed alongside `solution.<ext>` and problem `README.md` in one commit).
 - [x] Added Settings toggle (`Auto-Update Root README.md Dashboard`) and live Git Commit Terminal Preview indicator (`~ README.md (index)`) in `src/onboarding/*`.
 - [x] Added 7 new unit tests across `tests/readme-index.test.js`, `tests/github-client.test.js`, and `tests/sync-engine.test.js` (23/23 passing; Tastemaker score `100/100 A+`).
+
+### v1.3.1 — TakeUForward Platform Support (2026-12-30)
+- [x] Added **TakeUForward** (`takeuforward.org` / `tuf.plus`) adapter (`src/platforms/takeuforward/*`), monochrome SVG logo (`src/assets/logos/takeuforward.svg`), manifest wiring, Popup filter chip (`TUF`), and Onboarding live Git preview.
 
 ---
 

@@ -251,15 +251,26 @@ test('syncSubmission keeps same-slug problems from different platforms isolated 
     },
     { storageArea, clientFactory: mockClientFactory }
   );
+  await syncSubmission(
+    {
+      ...SAMPLE_SUBMISSION,
+      platform: 'TakeUForward',
+      submissionId: 'tuf_two_sum_1',
+      problemId: '',
+      problemUrl: 'https://takeuforward.org/plus/dsa/problems/two-sum',
+    },
+    { storageArea, clientFactory: mockClientFactory }
+  );
 
   assert.deepEqual(pushedPaths, [
     'LeetCode/Easy/0001-two-sum/solution.py',
     'NeetCode/Easy/two-sum/solution.py',
+    'TakeUForward/Easy/two-sum/solution.py',
   ]);
 
   const stats = computeStats(await getHistory(storageArea));
-  assert.equal(stats.totalSolved, 2);
-  assert.equal(stats.easy, 2);
+  assert.equal(stats.totalSolved, 3);
+  assert.equal(stats.easy, 3);
 });
 
 test('syncSubmission skips root README when updateRootReadme is false and preserves existing root README when true', async () => {

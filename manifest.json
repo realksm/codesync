@@ -3,7 +3,7 @@
   "name": "CodeSync — Coding Platforms to GitHub",
   "short_name": "CodeSync",
   "version": "1.1.0",
-  "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, and NeetCode to your GitHub repository.",
+  "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, and TakeUForward to your GitHub repository.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -40,7 +40,10 @@
     "https://codeforces.com/*",
     "https://www.hackerrank.com/*",
     "https://www.codechef.com/*",
-    "https://neetcode.io/*"
+    "https://neetcode.io/*",
+    "https://takeuforward.org/*",
+    "https://www.takeuforward.org/*",
+    "https://tuf.plus/*"
   ],
   "content_scripts": [
     {
@@ -174,6 +177,32 @@
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://takeuforward.org/*",
+        "https://www.takeuforward.org/*",
+        "https://tuf.plus/*"
+      ],
+      "js": [
+        "src/platforms/shared/editor-bridge.js",
+        "src/platforms/takeuforward/page-interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://takeuforward.org/*",
+        "https://www.takeuforward.org/*",
+        "https://tuf.plus/*"
+      ],
+      "js": [
+        "src/platforms/shared/widget.js",
+        "src/platforms/takeuforward/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
     }
   ],
   "web_accessible_resources": [
@@ -189,7 +218,10 @@
         "https://codeforces.com/*",
         "https://www.hackerrank.com/*",
         "https://www.codechef.com/*",
-        "https://neetcode.io/*"
+        "https://neetcode.io/*",
+        "https://takeuforward.org/*",
+        "https://www.takeuforward.org/*",
+        "https://tuf.plus/*"
       ]
     }
   ]

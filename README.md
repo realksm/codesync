@@ -1,14 +1,14 @@
 # CodeSync
 
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
-[![Platforms](https://img.shields.io/badge/Platforms-6%20Active-111111?style=flat-square)](#supported-platforms)
+[![Platforms](https://img.shields.io/badge/Platforms-7%20Active-111111?style=flat-square)](#supported-platforms)
 [![Dependencies](https://img.shields.io/badge/Build%20Step-Zero%20Dependencies-111111?style=flat-square)](#installation)
 
-A zero-build Manifest V3 Chrome extension that automatically commits your accepted solutions from **LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, and NeetCode** into a GitHub repository of your choice.
+A zero-build Manifest V3 Chrome extension that automatically commits your accepted solutions from **LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, and TakeUForward** into a GitHub repository of your choice.
 
 ## Highlights
 
-- **6 Coding Platforms Out of the Box**: Auto-syncs accepted submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, and NeetCode, plus a floating bottom-right dock on problem pages for live verdict status and 1-click manual pushes.
+- **7 Coding Platforms Out of the Box**: Auto-syncs accepted submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, and TakeUForward (including TUF+), plus a floating bottom-right dock on problem pages for live verdict status and 1-click manual pushes.
 - **Single Atomic Commits**: Uses the GitHub Git Data API to push both `solution.<ext>` and a generated `README.md` (difficulty badge, topics, runtime/memory percentiles, and problem statement) in one commit, with automatic Contents API fallback for empty repositories.
 - **Full Non-Truncated Code Capture**: Intercepts submission payloads directly and reads full editor buffers across **Monaco, Ace, CodeMirror 5, CodeMirror 6, and `<textarea>`** editors so long solutions are never truncated by virtualized DOM rendering.
 - **Guided First-Time Setup**: Opens automatically on install to verify your GitHub Personal Access Token, select an existing repository (with search and branch discovery) or create a new private/public repo in one click, and preview the live Git file tree and commit message for each platform.
@@ -26,6 +26,7 @@ A zero-build Manifest V3 Chrome extension that automatically commits your accept
 | **HackerRank** | `hackerrank.com/challenges/*`, `hackerrank.com/contests/*` | REST Polling Hook + DOM Fallback | Yes |
 | **CodeChef** | `codechef.com/problems/*`, `/submit/*`, Contest & Practice | IDE API Hook + DOM Fallback | Yes |
 | **NeetCode** | `neetcode.io/problems/*` | Submit Hook + DOM Verdict Fallback | Yes |
+| **TakeUForward** | `takeuforward.org/*`, `tuf.plus/*` (TUF+ DSA, SQL & Practice) | Submit/Judge Hook + DOM Verdict Fallback | Yes |
 
 ## Repository Structure Created by CodeSync
 
@@ -48,8 +49,11 @@ Solutions are organized cleanly by `[optional-base-folder/]Platform/Difficulty/P
 ├── CodeChef/1000/FLOW001/
 │   ├── solution.cpp
 │   └── README.md
-└── NeetCode/Medium/group-anagrams/
-    ├── solution.py
+├── NeetCode/Medium/group-anagrams/
+│   ├── solution.py
+│   └── README.md
+└── TakeUForward/Easy/largest-element/
+    ├── solution.cpp
     └── README.md
 ```
 
@@ -105,7 +109,8 @@ codesync/
 │   │   ├── codeforces/                 # Form submit capture + cross-page live status table observer
 │   │   ├── hackerrank/                 # Challenge REST polling interceptor + metadata fetcher
 │   │   ├── codechef/                   # IDE submit/status interceptor + problem API fetcher
-│   │   └── neetcode/                   # Submit-only network hook + Monaco reader + DOM fallback
+│   │   ├── neetcode/                   # Submit-only network hook + Monaco reader + DOM fallback
+│   │   └── takeuforward/               # TUF / TUF+ submit & judge hook + Monaco reader + DOM fallback
 │   ├── onboarding/                     # First-time setup & settings workbench with live Git preview
 │   ├── popup/                          # Toolbar dashboard (KPIs, difficulty bar, filters, history, retry)
 │   └── shared/                         # Constants, language mapper, Markdown/README formatter, storage, theme, UI tokens

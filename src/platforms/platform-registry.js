@@ -55,6 +55,18 @@ export const PLATFORMS = {
     status: 'active',
     color: '#38bdf8',
   },
+  takeuforward: {
+    id: 'takeuforward',
+    name: 'TakeUForward',
+    shortName: 'TUF',
+    hostPatterns: [
+      'https://takeuforward.org/*',
+      'https://www.takeuforward.org/*',
+      'https://tuf.plus/*',
+    ],
+    status: 'active',
+    color: '#ef4444',
+  },
 };
 
 /**

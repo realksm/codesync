@@ -79,6 +79,21 @@ const PLATFORM_INJECTIONS = [
       'src/platforms/neetcode/content-script.js',
     ],
   },
+  {
+    urls: [
+      'https://takeuforward.org/*',
+      'https://www.takeuforward.org/*',
+      'https://tuf.plus/*',
+    ],
+    main: [
+      'src/platforms/shared/editor-bridge.js',
+      'src/platforms/takeuforward/page-interceptor.js',
+    ],
+    isolated: [
+      'src/platforms/shared/widget.js',
+      'src/platforms/takeuforward/content-script.js',
+    ],
+  },
 ];
 
 // Open first-time setup wizard on install, and attach scripts to any already-open coding platform tabs
