@@ -287,6 +287,12 @@ function getEffectiveTokenPayload() {
   return typed ? { token: typed } : {};
 }
 
+function isFineGrainedToken() {
+  const typed = els.tokenInput.value.trim();
+  const candidate = typed || state.pendingToken || state.tokenPreview || '';
+  return candidate.startsWith('github_pat_') || candidate.startsWith('github');
+}
+
 function getDisabledPlatformsList() {
   return ACTIVE_PLATFORM_IDS.filter((id) => state.disabledPlatforms.has(id));
 }
@@ -484,11 +490,22 @@ function renderRepoList() {
   els.repoAutoNote?.classList.toggle('hidden', !isSingleScopedRepo);
 
   const query = isSingleScopedRepo ? '' : els.repoSearch.value.trim().toLowerCase();
-  const filtered = state.repos.filter(
-    (r) =>
-      r.fullName.toLowerCase().includes(query) ||
-      (r.description || '').toLowerCase().includes(query)
-  );
+  const filtered = state.repos
+    .filter(
+      (r) =>
+        r.fullName.toLowerCase().includes(query) ||
+        (r.description || '').toLowerCase().includes(query)
+    )
+    .sort((a, b) => {
+      const aSelected =
+        a.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
+        a.name.toLowerCase() === state.selectedRepo.toLowerCase();
+      const bSelected =
+        b.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
+        b.name.toLowerCase() === state.selectedRepo.toLowerCase();
+      if (aSelected !== bSelected) return aSelected ? -1 : 1;
+      return 0;
+    });
 
   if (state.repos.length === 0) {
     const emptyMsg =
@@ -603,8 +620,7 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
 
   state.repos = res.repos || [];
 
-  // When a fine-grained PAT is scoped to a single repository, auto-select it cleanly
-  // so the user does not need to search or pick it manually.
+  // 1. If the token only exposes a single repository, auto-select it immediately.
   if (state.repos.length === 1) {
     const onlyRepo = state.repos[0];
     const alreadySelected =
@@ -614,11 +630,26 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
     setFieldError(els.repoSearch, els.repoError, '');
     switchRepoTab('existing');
     await selectRepository(onlyRepo, { preserveBranch: preserveSavedBranch && alreadySelected });
-    return { autoSelectedRepo: onlyRepo };
+    return { autoSelectedRepo: onlyRepo, reason: 'single' };
+  }
+
+  // 2. For fine-grained PATs, GitHub always includes all owned public repos alongside
+  // any explicitly granted private repo(s). If exactly one private repo is exposed and
+  // no repo is selected yet, auto-select that private repo and pin it to the top.
+  if (isFineGrainedToken() && !state.selectedRepo) {
+    const privateRepos = state.repos.filter((repo) => repo.private);
+    if (privateRepos.length === 1) {
+      const onlyPrivate = privateRepos[0];
+      els.repoSearch.value = '';
+      setFieldError(els.repoSearch, els.repoError, '');
+      switchRepoTab('existing');
+      await selectRepository(onlyPrivate);
+      return { autoSelectedRepo: onlyPrivate, reason: 'single-private' };
+    }
   }
 
   renderRepoList();
-  return { autoSelectedRepo: null };
+  return { autoSelectedRepo: null, reason: null };
 }
 
 async function handleVerifyToken() {
