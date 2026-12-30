@@ -9,6 +9,7 @@ import {
   buildSubmissionPaths,
   normalizeDifficulty,
 } from '../shared/formatter.js';
+import { updateRootReadmeContent } from '../shared/readme-index.js';
 import {
   getConfig,
   getHistory,
@@ -149,6 +150,43 @@ export async function syncSubmission(
 
     try {
       const client = clientFactory(config.token);
+
+      if (config.updateRootReadme !== false) {
+        let existingRootReadme = null;
+        if (typeof client.getFileContent === 'function') {
+          try {
+            existingRootReadme = await client.getFileContent({
+              owner: config.owner,
+              repo: config.repo,
+              branch: config.branch || 'main',
+              path: 'README.md',
+            });
+          } catch {
+            // Non-fatal: fall back to generating fresh dashboard if read fails transiently
+            existingRootReadme = null;
+          }
+        }
+
+        const nextRootReadme = updateRootReadmeContent(existingRootReadme, {
+          platform: submission.platform,
+          problemId: submission.problemId,
+          problemTitle: submission.problemTitle,
+          problemSlug: submission.problemSlug,
+          problemUrl: submission.problemUrl,
+          difficulty: submission.difficulty,
+          language: submission.language,
+          runtime: submission.runtime,
+          solutionPath: paths.solutionPath,
+          solutionFilename: paths.solutionFilename,
+          folderPath: paths.folderPath,
+        });
+
+        files.push({
+          path: 'README.md',
+          content: nextRootReadme,
+        });
+      }
+
       const result = await client.commitFiles({
         owner: config.owner,
         repo: config.repo,

@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG = {
   showFloatingButton: true,
   includeReadme: true,
   includeStatsInCommit: true,
+  updateRootReadme: true,
   setupComplete: false,
 };
 

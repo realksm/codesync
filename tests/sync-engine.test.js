@@ -103,9 +103,12 @@ test('syncSubmission commits solution + README, deduplicates repeat IDs, and upd
   assert.equal(first.ok, true);
   assert.equal(first.alreadySynced, false);
   assert.equal(commitCalls, 1);
-  assert.equal(capturedCommit.files.length, 2);
+  assert.equal(capturedCommit.files.length, 3);
   assert.equal(capturedCommit.files[0].path, 'LeetCode/Easy/0001-two-sum/solution.py');
   assert.equal(capturedCommit.files[1].path, 'LeetCode/Easy/0001-two-sum/README.md');
+  assert.equal(capturedCommit.files[2].path, 'README.md');
+  assert.match(capturedCommit.files[2].content, /<!-- CODESYNC:START -->/);
+  assert.match(capturedCommit.files[2].content, /0001\. Two Sum/);
 
   // Same submissionId should be deduplicated automatically
   const duplicate = await syncSubmission(SAMPLE_SUBMISSION, {
@@ -252,4 +255,49 @@ test('syncSubmission keeps same-slug problems from different platforms isolated 
   const stats = computeStats(await getHistory(storageArea));
   assert.equal(stats.totalSolved, 2);
   assert.equal(stats.easy, 2);
+});
+
+test('syncSubmission skips root README when updateRootReadme is false and preserves existing root README when true', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      includeReadme: true,
+      updateRootReadme: false,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  let committedFiles = [];
+  const clientFactory = () => ({
+    async getFileContent() {
+      return '# Custom Portfolio Header\n';
+    },
+    async commitFiles({ files }) {
+      committedFiles = files;
+      return {
+        commitSha: 'sha_root_1',
+        commitUrl: 'https://github.com/alice/dsa/commit/sha_root_1',
+        solutionUrl: 'https://github.com/alice/dsa/blob/main/LeetCode/Easy/0001-two-sum/solution.py',
+      };
+    },
+  });
+
+  await syncSubmission(SAMPLE_SUBMISSION, { storageArea, clientFactory });
+  assert.deepEqual(
+    committedFiles.map((f) => f.path),
+    ['LeetCode/Easy/0001-two-sum/solution.py', 'LeetCode/Easy/0001-two-sum/README.md']
+  );
+
+  await saveConfig({ updateRootReadme: true }, storageArea);
+  await syncSubmission({ ...SAMPLE_SUBMISSION, isManual: true }, { storageArea, clientFactory });
+  assert.deepEqual(
+    committedFiles.map((f) => f.path),
+    ['LeetCode/Easy/0001-two-sum/solution.py', 'LeetCode/Easy/0001-two-sum/README.md', 'README.md']
+  );
+  assert.ok(committedFiles[2].content.startsWith('# Custom Portfolio Header\n'));
 });

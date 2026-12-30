@@ -36,6 +36,23 @@ export function encodeUtf8Base64(str) {
 }
 
 /**
+ * Safely decodes a GitHub API base64 payload (which may include newlines) back to UTF-8.
+ *
+ * @param {string} b64
+ * @returns {string}
+ */
+export function decodeUtf8Base64(b64) {
+  const clean = String(b64 || '').replace(/\s+/g, '');
+  if (!clean) return '';
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
  * Encodes a repo file path while keeping "/" separators intact.
  *
  * @param {string} filePath
@@ -374,11 +391,39 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
     }
   }
 
+  /**
+   * Reads a UTF-8 text file from a repository branch. Returns `null` if the file
+   * does not exist yet or the repository is empty.
+   *
+   * @param {{ owner: string, repo: string, branch: string, path: string }} params
+   * @returns {Promise<string|null>}
+   */
+  async function getFileContent({ owner, repo, branch, path }) {
+    if (!owner || !repo || !path) return null;
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const encodedPath = encodeGitHubPath(path);
+    const refQuery = branch ? `?ref=${encodeURIComponent(branch)}` : '';
+
+    try {
+      const { data } = await request(`${repoPath}/contents/${encodedPath}${refQuery}`);
+      if (data && typeof data.content === 'string' && data.encoding === 'base64') {
+        return decodeUtf8Base64(data.content);
+      }
+      return null;
+    } catch (err) {
+      if (err instanceof GitHubApiError && (err.status === 404 || err.status === 409)) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
   return {
     verifyToken,
     listRepositories,
     listBranches,
     createRepository,
+    getFileContent,
     commitFiles,
   };
 }

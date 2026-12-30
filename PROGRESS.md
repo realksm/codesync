@@ -6,11 +6,11 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v1.2.0` (Shipped on `main`) | https://github.com/realksm/codesync |
+| **Current Release** | `v1.3.0` (Milestone 1 Complete) | https://github.com/realksm/codesync |
 | **Active Platforms** | 6 / 9 planned | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode |
-| **Automated Tests** | 16 / 16 passing | `npm test` (zero external dependencies) |
+| **Automated Tests** | 23 / 23 passing | `npm test` (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
-| **Next Milestone** | Milestone 1 | Auto-Updated Root `README.md` Portfolio Dashboard |
+| **Next Milestone** | Milestone 2 | Multiple Approaches + Approach Notes & Complexity Tagging |
 
 ---
 
@@ -38,15 +38,22 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] Tastemaker mechanical score improved from `18/100 (F)` → **`100/100 (A+)`** (24/24 WCAG AA text pairs verified across Dark & Light).
 - [x] Published clean public repository to `https://github.com/realksm/codesync` and updated `README.md`.
 
+### v1.3.0 — Milestone 1: Auto-Updated Root `README.md` Portfolio Dashboard (2026-12-30)
+- [x] Created `src/shared/readme-index.js` with managed HTML comment markers (`<!-- CODESYNC:START -->` / `<!-- CODESYNC:END -->`), live summary badges (Solved / Easy / Medium / Hard), sorted per-platform breakdown table, multi-language row merging, and pipe-safe Markdown parsing.
+- [x] Added `getFileContent` and `decodeUtf8Base64` to `src/background/github-client.js`.
+- [x] Wired atomic root `README.md` updates into `src/background/sync-engine.js` (committed alongside `solution.<ext>` and problem `README.md` in one commit).
+- [x] Added Settings toggle (`Auto-Update Root README.md Dashboard`) and live Git Commit Terminal Preview indicator (`~ README.md (index)`) in `src/onboarding/*`.
+- [x] Added 7 new unit tests across `tests/readme-index.test.js`, `tests/github-client.test.js`, and `tests/sync-engine.test.js` (23/23 passing; Tastemaker score `100/100 A+`).
+
 ---
 
 ## v2.0 Roadmap Checklist (from `PLAN.md`)
 
-### Milestone 1 — Auto-Updated Root `README.md` Portfolio Dashboard
-- [ ] Create `src/shared/readme-index.js` (managed markers, stats summary, sorted Markdown problem table)
-- [ ] Extend `github-client.js` with `getFileContent` helper for reading existing root `README.md`
-- [ ] Integrate atomic root `README.md` updates into `sync-engine.js`
-- [ ] Add Settings toggle + unit tests (`tests/readme-index.test.js`)
+### Milestone 1 — Auto-Updated Root `README.md` Portfolio Dashboard *(Done)*
+- [x] Create `src/shared/readme-index.js` (managed markers, stats summary, sorted Markdown problem table)
+- [x] Extend `github-client.js` with `getFileContent` helper for reading existing root `README.md`
+- [x] Integrate atomic root `README.md` updates into `sync-engine.js`
+- [x] Add Settings toggle + unit tests (`tests/readme-index.test.js`)
 
 ### Milestone 2 — Multiple Approaches + Approach Notes & Complexity Tagging
 - [ ] Add `keepMultipleApproaches` mode (`solution-2.<ext>` auto-numbering via repo directory check)

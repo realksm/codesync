@@ -107,6 +107,7 @@ const els = {
   prefAutoPush: document.getElementById('pref-auto-push'),
   prefFloatingBtn: document.getElementById('pref-floating-btn'),
   prefIncludeReadme: document.getElementById('pref-include-readme'),
+  prefRootReadme: document.getElementById('pref-root-readme'),
   prefStatsCommit: document.getElementById('pref-stats-commit'),
 
   selectedRepoSummary: document.getElementById('selected-repo-summary'),
@@ -241,6 +242,7 @@ function updatePreview() {
   const sample = PLATFORM_SAMPLES[state.previewPlatform] || PLATFORM_SAMPLES.LeetCode;
   const basePath = els.basepathInput.value.trim();
   const includeReadme = els.prefIncludeReadme.checked;
+  const updateRootReadme = els.prefRootReadme ? els.prefRootReadme.checked : true;
   const includeStats = els.prefStatsCommit.checked;
   const paths = buildSubmissionPaths(sample, basePath);
   const parts = paths.folderPath.split('/');
@@ -257,6 +259,9 @@ function updatePreview() {
   const lines = [
     `<span class="tree-accent">${escapeHtml(repoLabel)}</span>`,
   ];
+  if (updateRootReadme) {
+    lines.push(`<span class="tree-muted">├─</span> <span class="tree-add">~</span> <span class="tree-file">README.md</span> <span class="tree-muted">(index)</span>`);
+  }
   parts.forEach((seg, idx) => {
     const indent = '  '.repeat(idx);
     lines.push(`${indent}<span class="tree-muted">└─</span> ${escapeHtml(seg)}/`);
@@ -517,6 +522,7 @@ async function handleSaveConfig() {
     autoPushOnAccepted: els.prefAutoPush.checked,
     showFloatingButton: els.prefFloatingBtn.checked,
     includeReadme: els.prefIncludeReadme.checked,
+    updateRootReadme: els.prefRootReadme ? els.prefRootReadme.checked : true,
     includeStatsInCommit: els.prefStatsCommit.checked,
     setupComplete: true,
   });
@@ -610,6 +616,7 @@ async function hydrateInitialState() {
   els.prefAutoPush.checked = cfg.autoPushOnAccepted !== false;
   els.prefFloatingBtn.checked = cfg.showFloatingButton !== false;
   els.prefIncludeReadme.checked = cfg.includeReadme !== false;
+  if (els.prefRootReadme) els.prefRootReadme.checked = cfg.updateRootReadme !== false;
   els.prefStatsCommit.checked = cfg.includeStatsInCommit !== false;
 
   updateAccountBar();
@@ -703,6 +710,10 @@ els.basepathInput.addEventListener('input', () => {
 els.prefAutoPush.addEventListener('change', markDirty);
 els.prefFloatingBtn.addEventListener('change', markDirty);
 els.prefIncludeReadme.addEventListener('change', () => {
+  markDirty();
+  updatePreview();
+});
+els.prefRootReadme?.addEventListener('change', () => {
   markDirty();
   updatePreview();
 });

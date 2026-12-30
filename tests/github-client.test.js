@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   createGitHubClient,
+  decodeUtf8Base64,
   encodeUtf8Base64,
   GitHubApiError,
 } from '../src/background/github-client.js';
@@ -19,11 +20,41 @@ function jsonResponse(body, status = 200, headers = {}) {
   };
 }
 
-test('encodeUtf8Base64 accurately encodes ASCII and multi-byte Unicode text', () => {
+test('encodeUtf8Base64 and decodeUtf8Base64 round-trip ASCII, Unicode, and line-wrapped base64', () => {
   const sample = 'def solve(): # O(n) — café ✓\n    return 42\n';
   const encoded = encodeUtf8Base64(sample);
-  const decoded = Buffer.from(encoded, 'base64').toString('utf-8');
-  assert.equal(decoded, sample);
+  const wrapped = `${encoded.slice(0, 12)}\n${encoded.slice(12)}\n`;
+  assert.equal(decodeUtf8Base64(wrapped), sample);
+});
+
+test('getFileContent returns decoded UTF-8 content on 200 and null on 404', async () => {
+  const existing = '# My Solutions\nHello ✓\n';
+  const mockFetch = async (url) => {
+    if (url.includes('/contents/README.md')) {
+      return jsonResponse({
+        encoding: 'base64',
+        content: `${encodeUtf8Base64(existing)}\n`,
+      });
+    }
+    return jsonResponse({ message: 'Not Found' }, 404);
+  };
+
+  const client = createGitHubClient('ghp_testtoken123', mockFetch);
+  const content = await client.getFileContent({
+    owner: 'alice',
+    repo: 'dsa',
+    branch: 'main',
+    path: 'README.md',
+  });
+  assert.equal(content, existing);
+
+  const missing = await client.getFileContent({
+    owner: 'alice',
+    repo: 'dsa',
+    branch: 'main',
+    path: 'MISSING.md',
+  });
+  assert.equal(missing, null);
 });
 
 test('commitFiles performs single atomic commit via Git Data API when branch exists', async () => {
