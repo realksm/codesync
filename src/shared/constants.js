@@ -22,6 +22,10 @@ export const DEFAULT_CONFIG = {
   includeReadme: true,
   includeStatsInCommit: true,
   updateRootReadme: true,
+  keepMultipleApproaches: false,
+  folderPreset: 'difficulty',
+  folderTemplate: '',
+  disabledPlatforms: [],
   setupComplete: false,
 };
 
@@ -37,6 +41,12 @@ export const MESSAGE_TYPES = {
   CLEAR_HISTORY: 'CODESYNC_CLEAR_HISTORY',
   OPEN_SETUP: 'CODESYNC_OPEN_SETUP',
   CHECK_PROBLEM_SYNCED: 'CODESYNC_CHECK_PROBLEM_SYNCED',
+  UPDATE_NOTE: 'CODESYNC_UPDATE_NOTE',
+  TOGGLE_REVIEW: 'CODESYNC_TOGGLE_REVIEW',
+  MARK_REVIEWED: 'CODESYNC_MARK_REVIEWED',
+  START_BACKFILL: 'CODESYNC_START_BACKFILL',
+  GET_BACKFILL_STATUS: 'CODESYNC_GET_BACKFILL_STATUS',
+  CONTROL_BACKFILL: 'CODESYNC_CONTROL_BACKFILL',
 };
 
 export const PAGE_BRIDGE = {

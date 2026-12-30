@@ -418,12 +418,41 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
     }
   }
 
+  /**
+   * Lists file names inside a repository directory. Returns `[]` if the folder
+   * does not exist yet or the repository is empty (HTTP 404/409).
+   *
+   * @param {{ owner: string, repo: string, branch?: string, path?: string }} params
+   * @returns {Promise<string[]>}
+   */
+  async function listDirectory({ owner, repo, branch, path = '' }) {
+    if (!owner || !repo) return [];
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    const encodedPath = cleanPath ? `/${encodeGitHubPath(cleanPath)}` : '';
+    const refQuery = branch ? `?ref=${encodeURIComponent(branch)}` : '';
+
+    try {
+      const { data } = await request(`${repoPath}/contents${encodedPath}${refQuery}`);
+      if (!Array.isArray(data)) return [];
+      return data
+        .filter((item) => item && typeof item.name === 'string' && (!item.type || item.type === 'file'))
+        .map((item) => item.name);
+    } catch (err) {
+      if (err instanceof GitHubApiError && (err.status === 404 || err.status === 409)) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
   return {
     verifyToken,
     listRepositories,
     listBranches,
     createRepository,
     getFileContent,
+    listDirectory,
     commitFiles,
   };
 }
