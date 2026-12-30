@@ -197,6 +197,10 @@ const els = {
   dirtyDot: document.getElementById('dirty-dot'),
   selectedRepoSummary: document.getElementById('selected-repo-summary'),
   saveConfigBtn: document.getElementById('save-config-btn'),
+  wizardNav: document.getElementById('wizard-nav'),
+  wizardStepCounter: document.getElementById('wizard-step-counter'),
+  wizardBackBtn: document.getElementById('wizard-back-btn'),
+  wizardNextBtn: document.getElementById('wizard-next-btn'),
 
   backfillStatusBadge: document.getElementById('backfill-status-badge'),
   backfillLimit: document.getElementById('backfill-limit'),
@@ -228,6 +232,8 @@ const els = {
 };
 
 const state = {
+  setupComplete: false,
+  wizardStep: 1,
   hasSavedToken: false,
   pendingToken: '',
   tokenType: '',
@@ -350,6 +356,55 @@ function getDisabledPlatformsList() {
   return ACTIVE_PLATFORM_IDS.filter((id) => state.disabledPlatforms.has(id));
 }
 
+function syncWizardUI() {
+  const inWizard = !state.setupComplete;
+  document.body.classList.toggle('wizard-mode', inWizard);
+  els.wizardNav?.classList.toggle('hidden', !inWizard);
+
+  const stepCards = document.querySelectorAll('.card[data-wizard-step]');
+  for (const card of stepCards) {
+    const cardStep = Number(card.getAttribute('data-wizard-step'));
+    card.classList.toggle('wizard-active', !inWizard || cardStep === state.wizardStep);
+  }
+
+  const tracks = [els.trackStep1, els.trackStep2, els.trackStep3];
+  tracks.forEach((el, idx) => {
+    if (!el) return;
+    el.classList.toggle('current', inWizard && state.wizardStep === idx + 1);
+  });
+
+  if (!inWizard) return;
+
+  const hasAuth = Boolean(state.username && (state.hasSavedToken || state.pendingToken));
+  const hasRepo = Boolean(state.selectedOwner && state.selectedRepo);
+
+  if (els.wizardStepCounter) {
+    els.wizardStepCounter.textContent = `Step ${state.wizardStep} of 3`;
+  }
+  if (els.wizardBackBtn) {
+    els.wizardBackBtn.classList.toggle('hidden', state.wizardStep <= 1);
+  }
+  if (els.wizardNextBtn && !els.wizardNextBtn.classList.contains('is-loading')) {
+    if (state.wizardStep === 1) {
+      els.wizardNextBtn.textContent = 'Continue →';
+      els.wizardNextBtn.disabled = !hasAuth;
+    } else if (state.wizardStep === 2) {
+      els.wizardNextBtn.textContent = 'Continue →';
+      els.wizardNextBtn.disabled = !hasRepo;
+    } else {
+      els.wizardNextBtn.textContent = 'Finish Setup';
+      els.wizardNextBtn.disabled = !(hasAuth && hasRepo);
+    }
+  }
+}
+
+function goToWizardStep(nextStep) {
+  const clamped = Math.max(1, Math.min(3, Number(nextStep) || 1));
+  state.wizardStep = clamped;
+  syncWizardUI();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 function updateConnectionBadge(configured) {
   els.connectionPill.classList.toggle('connected', Boolean(configured));
   if (configured && state.selectedOwner && state.selectedRepo) {
@@ -365,6 +420,7 @@ function updateConnectionBadge(configured) {
   els.trackStep1?.classList.toggle('done', hasAuth);
   els.trackStep2?.classList.toggle('done', hasRepo);
   els.trackStep3?.classList.toggle('done', Boolean(configured));
+  syncWizardUI();
 }
 
 function resetDisconnectConfirm() {
@@ -786,6 +842,9 @@ async function handleVerifyToken() {
   if (loadResult?.autoSelectedRepo) {
     const repo = loadResult.autoSelectedRepo;
     const typeLabel = isFineGrained ? 'Fine-grained PAT' : 'Classic PAT';
+    if (!state.setupComplete && state.wizardStep === 1) {
+      goToWizardStep(2);
+    }
     showBanner(
       'success',
       `Verified @${res.user.login} (${typeLabel}) and auto-selected ${repo.fullName} (${els.branchInput.value || repo.defaultBranch || 'main'}).`,
@@ -793,7 +852,12 @@ async function handleVerifyToken() {
     );
   } else if (loadResult !== null && !loadResult.accessProblem) {
     const typeLabel = isFineGrained ? 'Fine-grained PAT' : 'Classic PAT';
+    if (!state.setupComplete && state.wizardStep === 1) {
+      goToWizardStep(2);
+    }
     showBanner('success', `Verified @${res.user.login} (${typeLabel}). Choose or create your repository below.`);
+  } else if (loadResult?.accessProblem && !state.setupComplete && state.wizardStep === 1) {
+    goToWizardStep(2);
   }
 }
 
@@ -858,11 +922,15 @@ async function handleSaveConfig() {
 
   const branch = els.branchInput.value.trim() || 'main';
   setButtonLoading(els.saveConfigBtn, true, 'Saving…');
+  if (!state.setupComplete && state.wizardStep === 3) {
+    setButtonLoading(els.wizardNextBtn, true, 'Finishing…');
+  }
 
   if (typedToken && !state.username) {
     const verifyRes = await sendBg(MESSAGE_TYPES.VERIFY_TOKEN, { token: typedToken });
     if (!verifyRes.ok) {
       setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
+      setButtonLoading(els.wizardNextBtn, false, 'Finish Setup');
       setFieldError(els.tokenInput, els.tokenError, verifyRes.error || 'Invalid GitHub token. Check and retry.');
       els.tokenInput.focus();
       return;
@@ -895,12 +963,14 @@ async function handleSaveConfig() {
   });
 
   setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
+  setButtonLoading(els.wizardNextBtn, false, 'Finish Setup');
 
   if (!res.ok) {
     showBanner('error', res.error || 'Failed to save settings. Please try again.');
     return;
   }
 
+  state.setupComplete = true;
   state.hasSavedToken = Boolean(res.config.hasToken);
   state.pendingToken = '';
   state.editingToken = false;
@@ -938,6 +1008,8 @@ async function handleDisconnectConfirmed() {
     repo: '',
   });
   if (res.ok) {
+    state.setupComplete = false;
+    state.wizardStep = 1;
     state.hasSavedToken = false;
     state.pendingToken = '';
     state.editingToken = false;
@@ -1241,13 +1313,18 @@ async function handleControlBackfill(action) {
 async function hydrateInitialState() {
   const res = await sendBg(MESSAGE_TYPES.GET_STATE);
   if (!res.ok || !res.config) {
+    state.setupComplete = false;
+    state.wizardStep = 1;
     syncFolderPresetUI();
     syncPlatformToggleUI();
+    syncWizardUI();
     updatePreview();
     return;
   }
 
   const cfg = res.config;
+  state.setupComplete = Boolean(cfg.setupComplete && cfg.hasToken && cfg.owner && cfg.repo);
+  state.wizardStep = state.setupComplete ? 1 : cfg.hasToken ? (cfg.owner && cfg.repo ? 3 : 2) : 1;
   state.hasSavedToken = Boolean(cfg.hasToken);
   state.tokenType = cfg.tokenType || '';
   state.editingToken = false;
@@ -1314,6 +1391,40 @@ els.refreshSingleRepoBtn?.addEventListener('click', () => loadRepositories());
 els.createRepoBtn.addEventListener('click', handleCreateRepo);
 els.saveConfigBtn.addEventListener('click', handleSaveConfig);
 els.globalBannerSaveBtn?.addEventListener('click', handleSaveConfig);
+
+// Stepwise First-Time Setup Wizard navigation
+els.wizardBackBtn?.addEventListener('click', () => {
+  if (state.wizardStep > 1) {
+    goToWizardStep(state.wizardStep - 1);
+  }
+});
+
+els.wizardNextBtn?.addEventListener('click', () => {
+  if (state.wizardStep === 1) {
+    const hasAuth = Boolean(state.username && (state.hasSavedToken || state.pendingToken));
+    if (hasAuth) goToWizardStep(2);
+  } else if (state.wizardStep === 2) {
+    if (state.selectedOwner && state.selectedRepo) goToWizardStep(3);
+  } else {
+    handleSaveConfig();
+  }
+});
+
+[
+  [els.trackStep1, 1],
+  [els.trackStep2, 2],
+  [els.trackStep3, 3],
+].forEach(([trackEl, stepNum]) => {
+  trackEl?.addEventListener('click', (e) => {
+    if (state.setupComplete) return;
+    e.preventDefault();
+    const hasAuth = Boolean(state.username && (state.hasSavedToken || state.pendingToken));
+    const hasRepo = Boolean(state.selectedOwner && state.selectedRepo);
+    if (stepNum === 1 || (stepNum === 2 && hasAuth) || (stepNum === 3 && hasAuth && hasRepo)) {
+      goToWizardStep(stepNum);
+    }
+  });
+});
 
 // Folder structure preset radios & clickable template tokens
 els.folderPresetGroup?.addEventListener('change', (e) => {
