@@ -4,6 +4,19 @@ import { initTheme } from '../shared/theme.js';
 
 initTheme(document.getElementById('theme-toggle-btn'));
 
+const ACTIVE_PLATFORM_IDS = [
+  'leetcode',
+  'geeksforgeeks',
+  'codeforces',
+  'hackerrank',
+  'codechef',
+  'neetcode',
+  'takeuforward',
+  'atcoder',
+  'cses',
+  'code360',
+];
+
 const PLATFORM_SAMPLES = {
   LeetCode: {
     platform: 'LeetCode',
@@ -11,6 +24,7 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Two Sum',
     problemSlug: 'two-sum',
     difficulty: 'Easy',
+    tags: ['Array', 'Hash Table'],
     language: 'python3',
     runtime: '3 ms',
     runtimePercentile: 92.4,
@@ -20,9 +34,10 @@ const PLATFORM_SAMPLES = {
   GeeksforGeeks: {
     platform: 'GeeksforGeeks',
     problemId: '',
-    problemTitle: 'Kadane’s Algorithm',
+    problemTitle: "Kadane's Algorithm",
     problemSlug: 'kadanes-algorithm',
     difficulty: 'Medium',
+    tags: ['Dynamic Programming', 'Arrays'],
     language: 'cpp',
     runtime: '0.14 s',
     memory: '4.2 MB',
@@ -33,6 +48,7 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Stair, Peak, or Neither?',
     problemSlug: 'stair-peak-or-neither',
     difficulty: '800',
+    tags: ['Implementation', 'Math'],
     language: 'GNU G++20',
     runtime: '31 ms',
     memory: '100 KB',
@@ -43,6 +59,7 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Solve Me First',
     problemSlug: 'solve-me-first',
     difficulty: 'Easy',
+    tags: ['Warmup'],
     language: 'python3',
   },
   CodeChef: {
@@ -51,6 +68,7 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Add Two Numbers',
     problemSlug: 'add-two-numbers',
     difficulty: '1000',
+    tags: ['Basic Math'],
     language: 'CPP17',
     runtime: '0.01 s',
   },
@@ -60,6 +78,7 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Group Anagrams',
     problemSlug: 'group-anagrams',
     difficulty: 'Medium',
+    tags: ['Arrays-and-Hashing'],
     language: 'python3',
   },
   TakeUForward: {
@@ -68,9 +87,43 @@ const PLATFORM_SAMPLES = {
     problemTitle: 'Largest Element in an Array',
     problemSlug: 'largest-element',
     difficulty: 'Easy',
+    tags: ['Arrays'],
+    language: 'cpp',
+  },
+  AtCoder: {
+    platform: 'AtCoder',
+    problemId: 'dp_a',
+    problemTitle: 'Frog 1',
+    problemSlug: 'frog-1',
+    difficulty: '100',
+    tags: ['Dynamic Programming'],
+    language: 'C++ 20 (gcc 12.2)',
+    runtime: '12 ms',
+    memory: '4096 KB',
+  },
+  CSES: {
+    platform: 'CSES',
+    problemId: '1068',
+    problemTitle: 'Weird Algorithm',
+    problemSlug: 'weird-algorithm',
+    difficulty: 'Introductory',
+    tags: ['Introductory Problems'],
+    language: 'C++20',
+    runtime: '0.01 s',
+  },
+  Code360: {
+    platform: 'Code360',
+    problemId: '1115773',
+    problemTitle: 'Allocate Books',
+    problemSlug: 'allocate-books',
+    difficulty: 'Moderate',
+    tags: ['Binary Search'],
     language: 'cpp',
   },
 };
+
+const VALID_FOLDER_PRESETS = new Set(['difficulty', 'topic', 'flat', 'custom']);
+const BACKFILL_POLL_INTERVAL_MS = 1000;
 
 const els = {
   connectionPill: document.getElementById('connection-pill'),
@@ -112,14 +165,41 @@ const els = {
   branchSuggestions: document.getElementById('branch-suggestions'),
   basepathInput: document.getElementById('basepath-input'),
 
+  folderPresetGroup: document.getElementById('folder-preset-group'),
+  folderPathPreview: document.getElementById('folder-path-preview'),
+  customTemplatePanel: document.getElementById('custom-template-panel'),
+  folderTemplateInput: document.getElementById('folder-template-input'),
+  templateTokenList: document.getElementById('template-token-list'),
+
   prefAutoPush: document.getElementById('pref-auto-push'),
   prefFloatingBtn: document.getElementById('pref-floating-btn'),
+  prefKeepMultiple: document.getElementById('pref-keep-multiple'),
   prefIncludeReadme: document.getElementById('pref-include-readme'),
   prefRootReadme: document.getElementById('pref-root-readme'),
   prefStatsCommit: document.getElementById('pref-stats-commit'),
 
+  platformToggleGrid: document.getElementById('platform-toggle-grid'),
+  enabledPlatformsBadge: document.getElementById('enabled-platforms-badge'),
+  sidebarPlatformsBadge: document.getElementById('sidebar-platforms-badge'),
+
   selectedRepoSummary: document.getElementById('selected-repo-summary'),
   saveConfigBtn: document.getElementById('save-config-btn'),
+
+  backfillStatusBadge: document.getElementById('backfill-status-badge'),
+  backfillLimit: document.getElementById('backfill-limit'),
+  backfillStartBtn: document.getElementById('backfill-start-btn'),
+  backfillPauseBtn: document.getElementById('backfill-pause-btn'),
+  backfillCancelBtn: document.getElementById('backfill-cancel-btn'),
+  backfillProgress: document.getElementById('backfill-progress'),
+  backfillCurrentProblem: document.getElementById('backfill-current-problem'),
+  backfillCounter: document.getElementById('backfill-counter'),
+  backfillProgressTrack: document.getElementById('backfill-progress-track'),
+  backfillProgressFill: document.getElementById('backfill-progress-fill'),
+  backfillStatImported: document.getElementById('backfill-stat-imported'),
+  backfillStatSkipped: document.getElementById('backfill-stat-skipped'),
+  backfillStatFailedWrap: document.getElementById('backfill-stat-failed-wrap'),
+  backfillStatFailed: document.getElementById('backfill-stat-failed'),
+  backfillError: document.getElementById('backfill-error'),
 
   previewTree: document.getElementById('preview-tree'),
   commitPreview: document.getElementById('commit-preview'),
@@ -142,11 +222,17 @@ const state = {
   selectedRepo: '',
   branch: 'main',
   basePath: '',
+  folderPreset: 'difficulty',
+  folderTemplate: '',
+  disabledPlatforms: new Set(),
   previewPlatform: 'LeetCode',
   isDirty: false,
+  backfillStatus: null,
 };
 
 let disconnectTimer = null;
+let backfillPollTimer = null;
+let backfillPollInFlight = false;
 
 function sendBg(type, payload = {}) {
   return new Promise((resolve) => {
@@ -198,6 +284,10 @@ function getEffectiveTokenPayload() {
   return typed ? { token: typed } : {};
 }
 
+function getDisabledPlatformsList() {
+  return ACTIVE_PLATFORM_IDS.filter((id) => state.disabledPlatforms.has(id));
+}
+
 function updateConnectionBadge(configured) {
   els.connectionPill.classList.toggle('connected', Boolean(configured));
   if (configured && state.selectedOwner && state.selectedRepo) {
@@ -246,14 +336,98 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function syncFolderPresetUI() {
+  const preset = VALID_FOLDER_PRESETS.has(state.folderPreset) ? state.folderPreset : 'difficulty';
+  state.folderPreset = preset;
+
+  if (els.folderPresetGroup) {
+    for (const card of els.folderPresetGroup.querySelectorAll('.preset-card')) {
+      const radio = card.querySelector('input[type="radio"]');
+      const active = Boolean(radio && radio.value === preset);
+      card.classList.toggle('active', active);
+      if (radio) radio.checked = active;
+    }
+  }
+
+  els.customTemplatePanel?.classList.toggle('hidden', preset !== 'custom');
+}
+
+function syncPlatformToggleUI() {
+  const total = ACTIVE_PLATFORM_IDS.length;
+  const enabledCount = total - getDisabledPlatformsList().length;
+
+  if (els.enabledPlatformsBadge) {
+    els.enabledPlatformsBadge.textContent = `${enabledCount} / ${total} Enabled`;
+  }
+  if (els.sidebarPlatformsBadge) {
+    els.sidebarPlatformsBadge.textContent =
+      enabledCount === total ? `${total} Active` : `${enabledCount}/${total} Active`;
+  }
+
+  if (els.platformToggleGrid) {
+    for (const input of els.platformToggleGrid.querySelectorAll('.platform-toggle-input')) {
+      const id = input.getAttribute('data-platform-id');
+      if (!id) continue;
+      const isDisabled = state.disabledPlatforms.has(id);
+      input.checked = !isDisabled;
+      const card = input.closest('.platform-toggle-card');
+      card?.classList.toggle('is-disabled', isDisabled);
+    }
+  }
+
+  if (els.platformPreviewList) {
+    for (const item of els.platformPreviewList.querySelectorAll('.platform-item')) {
+      const id = item.getAttribute('data-platform-id');
+      if (!id) continue;
+      const isDisabled = state.disabledPlatforms.has(id);
+      item.classList.toggle('is-disabled', isDisabled);
+      const stateEl = item.querySelector('.platform-state');
+      if (stateEl) {
+        const defaultLabel = stateEl.getAttribute('data-default-state') || 'Auto + Manual';
+        stateEl.textContent = isDisabled ? 'Paused' : defaultLabel;
+      }
+    }
+  }
+}
+
+function insertTemplateToken(token) {
+  const input = els.folderTemplateInput;
+  if (!input) return;
+
+  const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+  const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+  const before = input.value.slice(0, start);
+  const after = input.value.slice(end);
+
+  const needsLeadingSlash = before.length > 0 && !before.endsWith('/') && !before.endsWith('-');
+  const insertion = `${needsLeadingSlash ? '/' : ''}${token}`;
+  input.value = `${before}${insertion}${after}`;
+
+  const nextCursor = before.length + insertion.length;
+  input.focus();
+  input.setSelectionRange(nextCursor, nextCursor);
+
+  state.folderTemplate = input.value;
+  markDirty();
+  updatePreview();
+}
+
 function updatePreview() {
   const sample = PLATFORM_SAMPLES[state.previewPlatform] || PLATFORM_SAMPLES.LeetCode;
   const basePath = els.basepathInput.value.trim();
+  const folderPreset = state.folderPreset || 'difficulty';
+  const folderTemplate = els.folderTemplateInput ? els.folderTemplateInput.value.trim() : '';
   const includeReadme = els.prefIncludeReadme.checked;
   const updateRootReadme = els.prefRootReadme ? els.prefRootReadme.checked : true;
+  const keepMultiple = els.prefKeepMultiple ? els.prefKeepMultiple.checked : false;
   const includeStats = els.prefStatsCommit.checked;
-  const paths = buildSubmissionPaths(sample, basePath);
-  const parts = paths.folderPath.split('/');
+
+  const paths = buildSubmissionPaths(sample, {
+    basePath,
+    folderPreset,
+    folderTemplate,
+  });
+  const parts = paths.folderPath.split('/').filter(Boolean);
   const repoLabel =
     state.selectedOwner && state.selectedRepo
       ? `${state.selectedOwner}/${state.selectedRepo}`
@@ -263,12 +437,15 @@ function updatePreview() {
   if (els.previewBranchPill) {
     els.previewBranchPill.textContent = branchName;
   }
+  if (els.folderPathPreview) {
+    els.folderPathPreview.textContent = paths.solutionPath;
+  }
 
-  const lines = [
-    `<span class="tree-accent">${escapeHtml(repoLabel)}</span>`,
-  ];
+  const lines = [`<span class="tree-accent">${escapeHtml(repoLabel)}</span>`];
   if (updateRootReadme) {
-    lines.push(`<span class="tree-muted">├─</span> <span class="tree-add">~</span> <span class="tree-file">README.md</span> <span class="tree-muted">(index)</span>`);
+    lines.push(
+      '<span class="tree-muted">├─</span> <span class="tree-add">~</span> <span class="tree-file">README.md</span> <span class="tree-muted">(index)</span>'
+    );
   }
   parts.forEach((seg, idx) => {
     const indent = '  '.repeat(idx);
@@ -278,6 +455,12 @@ function updatePreview() {
   lines.push(
     `${fileIndent}<span class="tree-add">+</span> <span class="tree-file">${escapeHtml(paths.solutionFilename)}</span>`
   );
+  if (keepMultiple) {
+    const ext = paths.languageInfo?.ext || 'py';
+    lines.push(
+      `${fileIndent}<span class="tree-muted">+ solution-2.${escapeHtml(ext)} (next approach)</span>`
+    );
+  }
   if (includeReadme) {
     lines.push(`${fileIndent}<span class="tree-add">+</span> <span class="tree-file">README.md</span>`);
   }
@@ -519,6 +702,9 @@ async function handleSaveConfig() {
     state.avatarUrl = verifyRes.user.avatarUrl;
   }
 
+  const disabledPlatforms = getDisabledPlatformsList();
+  const folderTemplate = els.folderTemplateInput ? els.folderTemplateInput.value.trim() : '';
+
   const res = await sendBg(MESSAGE_TYPES.SAVE_CONFIG, {
     ...(typedToken ? { token: typedToken } : {}),
     username: state.username,
@@ -527,11 +713,15 @@ async function handleSaveConfig() {
     repo: state.selectedRepo,
     branch,
     basePath: els.basepathInput.value.trim(),
+    folderPreset: state.folderPreset,
+    folderTemplate,
     autoPushOnAccepted: els.prefAutoPush.checked,
     showFloatingButton: els.prefFloatingBtn.checked,
+    keepMultipleApproaches: els.prefKeepMultiple ? els.prefKeepMultiple.checked : false,
     includeReadme: els.prefIncludeReadme.checked,
     updateRootReadme: els.prefRootReadme ? els.prefRootReadme.checked : true,
     includeStatsInCommit: els.prefStatsCommit.checked,
+    disabledPlatforms,
     setupComplete: true,
   });
 
@@ -552,9 +742,16 @@ async function handleSaveConfig() {
   updateAccountBar();
   updateConnectionBadge(true);
   updatePreview();
+
+  const enabledCount = ACTIVE_PLATFORM_IDS.length - disabledPlatforms.length;
+  const platformSummary =
+    enabledCount === ACTIVE_PLATFORM_IDS.length
+      ? `all ${ACTIVE_PLATFORM_IDS.length} platforms`
+      : `${enabledCount} of ${ACTIVE_PLATFORM_IDS.length} platforms`;
+
   showBanner(
     'success',
-    `Ready! Accepted solutions across all 7 platforms will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
+    `Ready! Accepted solutions across ${platformSummary} will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
     true
   );
 }
@@ -602,9 +799,235 @@ function switchRepoTab(mode, focusTab = false) {
   }
 }
 
+/* Backfill Import Controls & Polling */
+function stopBackfillPolling() {
+  if (backfillPollTimer) {
+    clearInterval(backfillPollTimer);
+    backfillPollTimer = null;
+  }
+}
+
+function startBackfillPolling() {
+  if (backfillPollTimer) return;
+  backfillPollTimer = window.setInterval(() => {
+    pollBackfillStatus();
+  }, BACKFILL_POLL_INTERVAL_MS);
+}
+
+function setBackfillError(message) {
+  if (!els.backfillError) return;
+  if (message) {
+    els.backfillError.textContent = message;
+    els.backfillError.classList.remove('hidden');
+  } else {
+    els.backfillError.textContent = '';
+    els.backfillError.classList.add('hidden');
+  }
+}
+
+function renderBackfillStatus(statusObj, explicitError = '') {
+  const st = statusObj && typeof statusObj === 'object' ? statusObj : null;
+  state.backfillStatus = st;
+
+  const phase = String(st?.status || 'idle').toLowerCase();
+  const total = Number(st?.total || 0);
+  const imported = Number(st?.completed || 0);
+  const skipped = Number(st?.skipped || 0);
+  const failed = Number(st?.failed || 0);
+  const doneCount = imported + skipped;
+  const processedCount = doneCount + failed;
+  const currentProblem = String(st?.currentProblem || '').trim();
+  const errors = Array.isArray(st?.errors) ? st.errors : [];
+
+  const isRunning = phase === 'running';
+  const isPaused = phase === 'paused';
+  const isActive = isRunning || isPaused;
+
+  if (els.backfillStatusBadge) {
+    const labelMap = {
+      idle: 'Idle',
+      running: 'Running',
+      paused: 'Paused',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      error: 'Error',
+    };
+    els.backfillStatusBadge.textContent = labelMap[phase] || 'Idle';
+    els.backfillStatusBadge.className = 'badge badge-neutral backfill-status-badge';
+    if (isRunning) els.backfillStatusBadge.classList.add('is-running');
+    else if (isPaused) els.backfillStatusBadge.classList.add('is-paused');
+    else if (phase === 'error') els.backfillStatusBadge.classList.add('is-error');
+    else if (phase === 'completed') els.backfillStatusBadge.classList.add('badge-accent');
+  }
+
+  if (els.backfillLimit) {
+    els.backfillLimit.disabled = isActive;
+  }
+
+  if (els.backfillStartBtn) {
+    els.backfillStartBtn.classList.toggle('hidden', isActive);
+    els.backfillStartBtn.disabled = isActive;
+    els.backfillStartBtn.textContent = phase === 'completed' || phase === 'cancelled' ? 'Run Again' : 'Start Import';
+  }
+
+  if (els.backfillPauseBtn) {
+    els.backfillPauseBtn.classList.toggle('hidden', !isActive);
+    els.backfillPauseBtn.disabled = !isActive;
+    els.backfillPauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+  }
+
+  if (els.backfillCancelBtn) {
+    els.backfillCancelBtn.classList.toggle('hidden', !isActive);
+    els.backfillCancelBtn.disabled = !isActive;
+  }
+
+  const showProgress = phase !== 'idle';
+  els.backfillProgress?.classList.toggle('hidden', !showProgress);
+
+  if (showProgress) {
+    const ratio = total > 0 ? Math.min(1, Math.max(0, processedCount / total)) : 0;
+    const pct = Math.round(ratio * 100);
+    const indeterminate = isRunning && total === 0;
+
+    if (els.backfillProgressTrack) {
+      els.backfillProgressTrack.setAttribute('aria-valuenow', String(indeterminate ? 0 : pct));
+    }
+    if (els.backfillProgressFill) {
+      els.backfillProgressFill.classList.toggle('is-indeterminate', indeterminate);
+      els.backfillProgressFill.style.setProperty('--progress', indeterminate ? '100%' : `${pct}%`);
+    }
+
+    if (els.backfillCounter) {
+      els.backfillCounter.textContent = total > 0 ? `${doneCount} / ${total}` : `${doneCount} synced`;
+    }
+
+    if (els.backfillCurrentProblem) {
+      if (isRunning) {
+        els.backfillCurrentProblem.textContent = currentProblem
+          ? `Syncing: ${currentProblem}`
+          : 'Fetching accepted submissions from LeetCode…';
+      } else if (isPaused) {
+        els.backfillCurrentProblem.textContent = currentProblem
+          ? `Paused at: ${currentProblem}`
+          : 'Import paused.';
+      } else if (phase === 'completed') {
+        els.backfillCurrentProblem.textContent =
+          total === 0
+            ? 'No new accepted LeetCode submissions found.'
+            : `Import complete (${imported} imported, ${skipped} skipped).`;
+      } else if (phase === 'cancelled') {
+        els.backfillCurrentProblem.textContent = `Import cancelled after ${doneCount} of ${total} items.`;
+      } else if (phase === 'error') {
+        els.backfillCurrentProblem.textContent = 'Import stopped due to an error.';
+      }
+    }
+
+    if (els.backfillStatImported) {
+      els.backfillStatImported.textContent = `${imported} imported`;
+    }
+    if (els.backfillStatSkipped) {
+      els.backfillStatSkipped.textContent = `${skipped} skipped`;
+    }
+    if (els.backfillStatFailedWrap && els.backfillStatFailed) {
+      els.backfillStatFailedWrap.classList.toggle('hidden', failed === 0);
+      els.backfillStatFailed.textContent = `${failed} failed`;
+    }
+  }
+
+  if (explicitError) {
+    setBackfillError(explicitError);
+  } else if (errors.length > 0) {
+    const latest = errors[errors.length - 1];
+    const problemPrefix = latest.problemTitle ? `${latest.problemTitle}: ` : '';
+    const summaryPrefix = errors.length > 1 ? `${errors.length} errors. Latest: ` : '';
+    setBackfillError(`${summaryPrefix}${problemPrefix}${latest.error || 'Failed to sync submission.'}`);
+  } else {
+    setBackfillError('');
+  }
+
+  if (isActive) {
+    startBackfillPolling();
+  } else {
+    stopBackfillPolling();
+  }
+}
+
+async function pollBackfillStatus() {
+  if (backfillPollInFlight) return;
+  backfillPollInFlight = true;
+  try {
+    const res = await sendBg(MESSAGE_TYPES.GET_BACKFILL_STATUS);
+    if (res.ok && res.status) {
+      renderBackfillStatus(res.status);
+    } else if (!res.ok) {
+      stopBackfillPolling();
+    }
+  } finally {
+    backfillPollInFlight = false;
+  }
+}
+
+async function handleStartBackfill() {
+  setBackfillError('');
+
+  if (!state.hasSavedToken || !state.selectedOwner || !state.selectedRepo) {
+    setBackfillError('Save your GitHub token and target repository configuration before starting an import.');
+    return;
+  }
+
+  const maxCount = Number(els.backfillLimit?.value || 100) || 100;
+  if (els.backfillStartBtn) {
+    els.backfillStartBtn.disabled = true;
+    els.backfillStartBtn.textContent = 'Starting…';
+  }
+
+  const res = await sendBg(MESSAGE_TYPES.START_BACKFILL, {
+    platform: 'leetcode',
+    maxCount,
+    latestPerProblem: true,
+    delayMs: 900,
+  });
+
+  if (!res.ok) {
+    if (els.backfillStartBtn) {
+      els.backfillStartBtn.disabled = false;
+      els.backfillStartBtn.textContent = 'Start Import';
+    }
+    setBackfillError(
+      res.error || 'Could not start LeetCode import. Ensure you have a signed-in leetcode.com tab open.'
+    );
+    return;
+  }
+
+  renderBackfillStatus(res.status || { status: 'running', total: 0, completed: 0, skipped: 0, failed: 0 });
+}
+
+async function handleControlBackfill(action) {
+  setBackfillError('');
+  if (els.backfillPauseBtn) els.backfillPauseBtn.disabled = true;
+  if (els.backfillCancelBtn) els.backfillCancelBtn.disabled = true;
+
+  const res = await sendBg(MESSAGE_TYPES.CONTROL_BACKFILL, { action });
+
+  if (!res.ok) {
+    if (els.backfillPauseBtn) els.backfillPauseBtn.disabled = false;
+    if (els.backfillCancelBtn) els.backfillCancelBtn.disabled = false;
+    setBackfillError(res.error || `Could not ${action} import.`);
+    return;
+  }
+
+  if (res.status) {
+    renderBackfillStatus(res.status);
+  } else {
+    await pollBackfillStatus();
+  }
+}
+
 async function hydrateInitialState() {
   const res = await sendBg(MESSAGE_TYPES.GET_STATE);
   if (!res.ok || !res.config) {
+    syncFolderPresetUI();
+    syncPlatformToggleUI();
     updatePreview();
     return;
   }
@@ -617,23 +1040,36 @@ async function hydrateInitialState() {
   state.selectedOwner = cfg.owner || '';
   state.selectedRepo = cfg.repo || '';
   state.branch = cfg.branch || 'main';
+  state.folderPreset = VALID_FOLDER_PRESETS.has(cfg.folderPreset) ? cfg.folderPreset : 'difficulty';
+  state.folderTemplate = typeof cfg.folderTemplate === 'string' ? cfg.folderTemplate : '';
+  state.disabledPlatforms = new Set(
+    Array.isArray(cfg.disabledPlatforms)
+      ? cfg.disabledPlatforms.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean)
+      : []
+  );
   state.isDirty = false;
 
   els.branchInput.value = state.branch;
   els.basepathInput.value = cfg.basePath || '';
+  if (els.folderTemplateInput) els.folderTemplateInput.value = state.folderTemplate;
   els.prefAutoPush.checked = cfg.autoPushOnAccepted !== false;
   els.prefFloatingBtn.checked = cfg.showFloatingButton !== false;
+  if (els.prefKeepMultiple) els.prefKeepMultiple.checked = cfg.keepMultipleApproaches === true;
   els.prefIncludeReadme.checked = cfg.includeReadme !== false;
   if (els.prefRootReadme) els.prefRootReadme.checked = cfg.updateRootReadme !== false;
   els.prefStatsCommit.checked = cfg.includeStatsInCommit !== false;
 
+  syncFolderPresetUI();
+  syncPlatformToggleUI();
   updateAccountBar();
   updateConnectionBadge(Boolean(cfg.setupComplete && cfg.hasToken && cfg.owner && cfg.repo));
   updatePreview();
 
+  const tasks = [pollBackfillStatus()];
   if (state.hasSavedToken) {
-    await loadRepositories();
+    tasks.push(loadRepositories());
   }
+  await Promise.all(tasks);
 }
 
 // Event bindings
@@ -649,6 +1085,59 @@ els.verifyTokenBtn.addEventListener('click', handleVerifyToken);
 els.refreshReposBtn.addEventListener('click', loadRepositories);
 els.createRepoBtn.addEventListener('click', handleCreateRepo);
 els.saveConfigBtn.addEventListener('click', handleSaveConfig);
+
+// Folder structure preset radios & clickable template tokens
+els.folderPresetGroup?.addEventListener('change', (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLInputElement) || target.name !== 'folderPreset') return;
+  if (!VALID_FOLDER_PRESETS.has(target.value)) return;
+  state.folderPreset = target.value;
+  syncFolderPresetUI();
+  markDirty();
+  updatePreview();
+  if (state.folderPreset === 'custom') {
+    els.folderTemplateInput?.focus();
+  }
+});
+
+els.folderTemplateInput?.addEventListener('input', () => {
+  state.folderTemplate = els.folderTemplateInput.value;
+  markDirty();
+  updatePreview();
+});
+
+els.templateTokenList?.addEventListener('click', (e) => {
+  const btn = e.target instanceof Element ? e.target.closest('.token-chip') : null;
+  if (!btn) return;
+  const token = btn.getAttribute('data-token');
+  if (!token) return;
+  insertTemplateToken(token);
+});
+
+// Per-platform enable/disable toggles
+els.platformToggleGrid?.addEventListener('change', (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLInputElement) || !target.classList.contains('platform-toggle-input')) return;
+  const id = target.getAttribute('data-platform-id');
+  if (!id) return;
+  if (target.checked) {
+    state.disabledPlatforms.delete(id);
+  } else {
+    state.disabledPlatforms.add(id);
+  }
+  syncPlatformToggleUI();
+  markDirty();
+});
+
+// Backfill actions
+els.backfillStartBtn?.addEventListener('click', handleStartBackfill);
+els.backfillPauseBtn?.addEventListener('click', () => {
+  const currentPhase = String(state.backfillStatus?.status || '').toLowerCase();
+  handleControlBackfill(currentPhase === 'paused' ? 'resume' : 'pause');
+});
+els.backfillCancelBtn?.addEventListener('click', () => {
+  handleControlBackfill('cancel');
+});
 
 // Inline 2-step Disconnect confirmation
 els.disconnectBtn.addEventListener('click', () => {
@@ -717,6 +1206,10 @@ els.basepathInput.addEventListener('input', () => {
 });
 els.prefAutoPush.addEventListener('change', markDirty);
 els.prefFloatingBtn.addEventListener('change', markDirty);
+els.prefKeepMultiple?.addEventListener('change', () => {
+  markDirty();
+  updatePreview();
+});
 els.prefIncludeReadme.addEventListener('change', () => {
   markDirty();
   updatePreview();
@@ -730,8 +1223,10 @@ els.prefStatsCommit.addEventListener('change', () => {
   updatePreview();
 });
 
-// Warn before leaving with unsaved changes
+// Clean up polling and warn before leaving with unsaved changes
+window.addEventListener('pagehide', stopBackfillPolling);
 window.addEventListener('beforeunload', (e) => {
+  stopBackfillPolling();
   if (!state.isDirty) return;
   e.preventDefault();
   e.returnValue = '';

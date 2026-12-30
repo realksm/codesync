@@ -23,7 +23,7 @@
           <img class="brand-icon" src="../../icons/icon48.png" width="32" height="32" alt="CodeSync" />
           <div class="min-w-0">
             <h1 class="brand-title"><span translate="no">CodeSync</span></h1>
-            <p class="brand-sub">One atomic Git commit per accepted solution across 7 coding platforms.</p>
+            <p class="brand-sub">One atomic Git commit per accepted solution across 10 coding platforms.</p>
           </div>
         </div>
 
@@ -154,14 +154,14 @@
             </div>
           </section>
 
-          <!-- Step 2: Target Repository & Branch -->
+          <!-- Step 2: Target Repository, Branch & Folder Layout -->
           <section class="card" id="repo-section" aria-labelledby="step-2-heading">
             <div class="card-header">
               <span class="step-num" aria-hidden="true">02</span>
-              <h2 id="step-2-heading" class="card-title">Target Repository &amp; Branch</h2>
+              <h2 id="step-2-heading" class="card-title">Target Repository &amp; Folder Layout</h2>
             </div>
             <p class="card-desc">
-              Select an existing repository or initialize a private one immediately.
+              Select an existing repository or initialize a private one, then configure your folder structure.
             </p>
 
             <div class="tabs" role="tablist" aria-label="Repository selection mode">
@@ -278,6 +278,80 @@
                 />
               </div>
             </div>
+
+            <!-- Folder Structure Preset & Custom Template -->
+            <div class="section-divider">
+              <div class="label-row">
+                <span class="label" id="folder-preset-label">Folder Structure Preset</span>
+                <span class="path-preview-pill" id="folder-path-preview" translate="no" aria-live="polite"
+                  >LeetCode/Easy/0001-two-sum/solution.py</span
+                >
+              </div>
+
+              <div class="preset-grid" id="folder-preset-group" role="radiogroup" aria-labelledby="folder-preset-label">
+                <label class="preset-card active" for="preset-difficulty">
+                  <input type="radio" id="preset-difficulty" name="folderPreset" value="difficulty" checked />
+                  <span class="preset-head">
+                    <span class="preset-name">By Difficulty</span>
+                    <span class="preset-dot" aria-hidden="true"></span>
+                  </span>
+                  <span class="preset-pattern" translate="no">{platform}/{difficulty}/{folder}</span>
+                </label>
+
+                <label class="preset-card" for="preset-topic">
+                  <input type="radio" id="preset-topic" name="folderPreset" value="topic" />
+                  <span class="preset-head">
+                    <span class="preset-name">By Topic</span>
+                    <span class="preset-dot" aria-hidden="true"></span>
+                  </span>
+                  <span class="preset-pattern" translate="no">{platform}/{topic}/{folder}</span>
+                </label>
+
+                <label class="preset-card" for="preset-flat">
+                  <input type="radio" id="preset-flat" name="folderPreset" value="flat" />
+                  <span class="preset-head">
+                    <span class="preset-name">Flat</span>
+                    <span class="preset-dot" aria-hidden="true"></span>
+                  </span>
+                  <span class="preset-pattern" translate="no">{platform}/{folder}</span>
+                </label>
+
+                <label class="preset-card" for="preset-custom">
+                  <input type="radio" id="preset-custom" name="folderPreset" value="custom" />
+                  <span class="preset-head">
+                    <span class="preset-name">Custom Template</span>
+                    <span class="preset-dot" aria-hidden="true"></span>
+                  </span>
+                  <span class="preset-pattern">Compose with path tokens</span>
+                </label>
+              </div>
+
+              <div id="custom-template-panel" class="custom-template-panel hidden">
+                <label class="label" for="folder-template-input">Custom Path Template</label>
+                <input
+                  id="folder-template-input"
+                  name="folderTemplate"
+                  class="input input-mono"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="{platform}/{difficulty}/{id}-{slug}"
+                />
+                <div class="token-row" id="template-token-list" role="group" aria-label="Insert folder template token">
+                  <button type="button" class="token-chip" data-token="{platform}" translate="no">{platform}</button>
+                  <button type="button" class="token-chip" data-token="{difficulty}" translate="no">{difficulty}</button>
+                  <button type="button" class="token-chip" data-token="{topic}" translate="no">{topic}</button>
+                  <button type="button" class="token-chip" data-token="{id}" translate="no">{id}</button>
+                  <button type="button" class="token-chip" data-token="{slug}" translate="no">{slug}</button>
+                  <button type="button" class="token-chip" data-token="{folder}" translate="no">{folder}</button>
+                  <button type="button" class="token-chip" data-token="{lang}" translate="no">{lang}</button>
+                </div>
+                <p class="hint template-hint">
+                  Click any token to insert at cursor. Separate folders with <code translate="no">/</code>. Empty
+                  templates fall back to <code translate="no">{platform}/{difficulty}/{folder}</code>.
+                </p>
+              </div>
+            </div>
           </section>
 
           <!-- Step 3: Sync Preferences -->
@@ -291,7 +365,7 @@
               <span class="min-w-0">
                 <span class="pref-title">Auto-Push on Accepted Submissions</span>
                 <span class="pref-desc">
-                  Commit your code automatically whenever any supported judge returns Accepted.
+                  Commit your code automatically whenever any enabled judge returns Accepted.
                 </span>
               </span>
               <span class="switch">
@@ -309,6 +383,20 @@
               </span>
               <span class="switch">
                 <input type="checkbox" id="pref-floating-btn" name="showFloatingButton" checked />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="pref-row" for="pref-keep-multiple">
+              <span class="min-w-0">
+                <span class="pref-title">Keep Multiple Approaches</span>
+                <span class="pref-desc">
+                  Saves extra accepted submissions as <code translate="no">solution-2.&lt;ext&gt;</code>,
+                  <code translate="no">solution-3.&lt;ext&gt;</code> instead of overwriting existing files.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" id="pref-keep-multiple" name="keepMultipleApproaches" />
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </label>
@@ -351,10 +439,210 @@
             </label>
           </section>
 
+          <!-- Step 4: Per-Platform Enable/Disable Toggles -->
+          <section class="card" aria-labelledby="step-4-heading">
+            <div class="card-header">
+              <span class="step-num" aria-hidden="true">04</span>
+              <h2 id="step-4-heading" class="card-title">Active Platforms</h2>
+              <span class="badge badge-accent platforms-count-badge" id="enabled-platforms-badge" aria-live="polite"
+                >10 / 10 Enabled</span
+              >
+            </div>
+            <p class="card-desc">
+              Enable or pause automatic syncing per coding platform. Paused platforms still allow manual pushes.
+            </p>
+
+            <div class="platform-toggle-grid" id="platform-toggle-grid">
+              <label class="platform-toggle-card" for="plat-toggle-leetcode" data-platform-id="leetcode">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">LeetCode</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-leetcode" class="platform-toggle-input" data-platform-id="leetcode" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-geeksforgeeks" data-platform-id="geeksforgeeks">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">GeeksforGeeks</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-geeksforgeeks" class="platform-toggle-input" data-platform-id="geeksforgeeks" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-codeforces" data-platform-id="codeforces">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">Codeforces</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-codeforces" class="platform-toggle-input" data-platform-id="codeforces" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-hackerrank" data-platform-id="hackerrank">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">HackerRank</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-hackerrank" class="platform-toggle-input" data-platform-id="hackerrank" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-codechef" data-platform-id="codechef">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">CodeChef</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-codechef" class="platform-toggle-input" data-platform-id="codechef" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-neetcode" data-platform-id="neetcode">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">NeetCode</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-neetcode" class="platform-toggle-input" data-platform-id="neetcode" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-takeuforward" data-platform-id="takeuforward">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">TakeUForward</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-takeuforward" class="platform-toggle-input" data-platform-id="takeuforward" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-atcoder" data-platform-id="atcoder">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">AtCoder</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-atcoder" class="platform-toggle-input" data-platform-id="atcoder" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-cses" data-platform-id="cses">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/cses.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">CSES</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-cses" class="platform-toggle-input" data-platform-id="cses" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="platform-toggle-card" for="plat-toggle-code360" data-platform-id="code360">
+                <span class="platform-toggle-info">
+                  <img class="logo-adaptive" src="../assets/logos/code360.svg" width="18" height="18" alt="" aria-hidden="true" />
+                  <span class="platform-toggle-name" translate="no">Code360</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="plat-toggle-code360" class="platform-toggle-input" data-platform-id="code360" checked />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+          </section>
+
           <div class="save-bar">
             <span class="hint mono-summary" id="selected-repo-summary" translate="no">No repository selected yet.</span>
             <button type="button" id="save-config-btn" class="btn btn-primary">Save Configuration</button>
           </div>
+
+          <!-- Utility Card: Import Past LeetCode Solutions (Backfill) -->
+          <section class="card backfill-card" aria-labelledby="backfill-heading">
+            <div class="card-header">
+              <img
+                class="logo-adaptive"
+                src="../assets/logos/leetcode.svg"
+                width="18"
+                height="18"
+                alt=""
+                aria-hidden="true"
+              />
+              <h2 id="backfill-heading" class="card-title">Import Past LeetCode Solutions</h2>
+              <span class="badge badge-neutral backfill-status-badge" id="backfill-status-badge" aria-live="polite"
+                >Idle</span
+              >
+            </div>
+            <p class="card-desc">
+              Backfill historical accepted submissions from your signed-in <span translate="no">LeetCode</span> browser
+              session. Keeps the latest accepted solution per problem and language, skipping already synced entries.
+            </p>
+
+            <div class="backfill-controls">
+              <div class="backfill-limit-field">
+                <label class="label" for="backfill-limit">Batch Limit</label>
+                <select id="backfill-limit" name="backfillLimit" class="select input-mono">
+                  <option value="25">25 submissions</option>
+                  <option value="50">50 submissions</option>
+                  <option value="100" selected>100 submissions</option>
+                  <option value="200">200 submissions</option>
+                </select>
+              </div>
+              <div class="backfill-actions">
+                <button type="button" id="backfill-start-btn" class="btn btn-primary">Start Import</button>
+                <button type="button" id="backfill-pause-btn" class="btn btn-secondary hidden">Pause</button>
+                <button type="button" id="backfill-cancel-btn" class="btn btn-danger-ghost hidden">Cancel</button>
+              </div>
+            </div>
+
+            <div
+              id="backfill-progress"
+              class="backfill-progress hidden"
+              role="region"
+              aria-label="Backfill import progress"
+              aria-live="polite"
+            >
+              <div class="backfill-progress-head">
+                <span id="backfill-current-problem" class="backfill-current-label">Waiting to start…</span>
+                <span id="backfill-counter" class="backfill-counter">0 / 0</span>
+              </div>
+              <div
+                id="backfill-progress-track"
+                class="progress-track"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-label="Import progress"
+              >
+                <div id="backfill-progress-fill" class="progress-fill"></div>
+              </div>
+              <div class="backfill-stats">
+                <span id="backfill-stat-imported">0 imported</span>
+                <span aria-hidden="true">·</span>
+                <span id="backfill-stat-skipped">0 skipped</span>
+                <span id="backfill-stat-failed-wrap" class="hidden">
+                  <span aria-hidden="true">·</span>
+                  <span id="backfill-stat-failed">0 failed</span>
+                </span>
+              </div>
+            </div>
+
+            <div id="backfill-error" class="field-error hidden" role="alert"></div>
+          </section>
         </div>
 
         <!-- Sidebar: Live Git Commit Terminal Preview & Brand-Logo Platform Picker -->
@@ -374,60 +662,81 @@
           <div class="card compact-card">
             <div class="platforms-head">
               <h3 class="card-title">Supported Platforms</h3>
-              <span class="badge badge-accent">7 Active</span>
+              <span class="badge badge-accent" id="sidebar-platforms-badge">10 Active</span>
             </div>
             <p class="card-desc compact-desc">
-              Click any platform to inspect its folder layout and commit output.
+              Click any platform to inspect its live folder path and commit output.
             </p>
             <div class="platform-list" id="platform-preview-list" role="listbox" aria-label="Preview platform">
-              <button type="button" class="platform-item active" data-platform="LeetCode" aria-selected="true">
+              <button type="button" class="platform-item active" data-platform="LeetCode" data-platform-id="leetcode" aria-selected="true">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/leetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">LeetCode</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
-              <button type="button" class="platform-item" data-platform="GeeksforGeeks" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="GeeksforGeeks" data-platform-id="geeksforgeeks" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/geeksforgeeks.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">GeeksforGeeks</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
-              <button type="button" class="platform-item" data-platform="Codeforces" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="Codeforces" data-platform-id="codeforces" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/codeforces.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">Codeforces</span>
                 </span>
-                <span class="platform-state">Live Verdict</span>
+                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
               </button>
-              <button type="button" class="platform-item" data-platform="HackerRank" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="HackerRank" data-platform-id="hackerrank" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/hackerrank.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">HackerRank</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
-              <button type="button" class="platform-item" data-platform="CodeChef" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="CodeChef" data-platform-id="codechef" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/codechef.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">CodeChef</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
-              <button type="button" class="platform-item" data-platform="NeetCode" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="NeetCode" data-platform-id="neetcode" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/neetcode.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">NeetCode</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
-              <button type="button" class="platform-item" data-platform="TakeUForward" aria-selected="false">
+              <button type="button" class="platform-item" data-platform="TakeUForward" data-platform-id="takeuforward" aria-selected="false">
                 <span class="platform-brand">
                   <img class="logo-adaptive" src="../assets/logos/takeuforward.svg" width="16" height="16" alt="" aria-hidden="true" />
                   <span translate="no">TakeUForward</span>
                 </span>
-                <span class="platform-state">Auto + Manual</span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="AtCoder" data-platform-id="atcoder" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/atcoder.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">AtCoder</span>
+                </span>
+                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="CSES" data-platform-id="cses" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/cses.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">CSES</span>
+                </span>
+                <span class="platform-state" data-default-state="Live Verdict">Live Verdict</span>
+              </button>
+              <button type="button" class="platform-item" data-platform="Code360" data-platform-id="code360" aria-selected="false">
+                <span class="platform-brand">
+                  <img class="logo-adaptive" src="../assets/logos/code360.svg" width="16" height="16" alt="" aria-hidden="true" />
+                  <span translate="no">Code360</span>
+                </span>
+                <span class="platform-state" data-default-state="Auto + Manual">Auto + Manual</span>
               </button>
             </div>
           </div>
