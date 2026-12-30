@@ -302,9 +302,9 @@
         "https://tuf.plus/*",
         "https://atcoder.jp/*",
         "https://cses.fi/*",
-        "https://www.naukri.com/code360/*",
-        "https://naukri.com/code360/*",
-        "https://www.codingninjas.com/studio/*"
+        "https://www.naukri.com/*",
+        "https://naukri.com/*",
+        "https://www.codingninjas.com/*"
       ]
     }
   ]

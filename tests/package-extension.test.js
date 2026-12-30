@@ -195,3 +195,18 @@ test('buildReleaseZip throws when a file referenced in manifest.json is missing'
     /Manifest verification failed.*src\/background\/does-not-exist\.js/
   );
 });
+
+test('manifest.json web_accessible_resources matches use valid origin-only MV3 match patterns', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'manifest.json'), 'utf8'));
+  const originPattern = /^(<all_urls>|(https?|\*):\/\/(\*|\*\.[^/*]+|[^/*]+)\/\*)$/;
+
+  for (const [index, entry] of (manifest.web_accessible_resources || []).entries()) {
+    for (const pattern of entry.matches || []) {
+      assert.match(
+        pattern,
+        originPattern,
+        `web_accessible_resources[${index}].matches contains invalid non-origin match pattern: ${pattern}`
+      );
+    }
+  }
+});
