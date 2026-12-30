@@ -287,12 +287,6 @@ function getEffectiveTokenPayload() {
   return typed ? { token: typed } : {};
 }
 
-function isFineGrainedToken() {
-  const typed = els.tokenInput.value.trim();
-  const candidate = typed || state.pendingToken || state.tokenPreview || '';
-  return candidate.startsWith('github_pat_') || candidate.startsWith('github');
-}
-
 function getDisabledPlatformsList() {
   return ACTIVE_PLATFORM_IDS.filter((id) => state.disabledPlatforms.has(id));
 }
@@ -604,7 +598,11 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
     els.refreshSingleRepoBtn.textContent = 'Loading…';
   }
 
-  const res = await sendBg(MESSAGE_TYPES.LIST_REPOS, getEffectiveTokenPayload());
+  const res = await sendBg(MESSAGE_TYPES.LIST_REPOS, {
+    ...getEffectiveTokenPayload(),
+    // Checking every repo is slow, so skip it when just reopening Settings with a saved repo.
+    detectSoleRepo: !(preserveSavedBranch && state.selectedRepo),
+  });
 
   els.refreshReposBtn.disabled = false;
   els.refreshReposBtn.textContent = 'Refresh';
@@ -620,7 +618,7 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
 
   state.repos = res.repos || [];
 
-  // 1. If the token only exposes a single repository, auto-select it immediately.
+  // If the token can write to a single repository (public or private), auto-select it immediately.
   if (state.repos.length === 1) {
     const onlyRepo = state.repos[0];
     const alreadySelected =
@@ -630,26 +628,18 @@ async function loadRepositories({ preserveSavedBranch = false } = {}) {
     setFieldError(els.repoSearch, els.repoError, '');
     switchRepoTab('existing');
     await selectRepository(onlyRepo, { preserveBranch: preserveSavedBranch && alreadySelected });
-    return { autoSelectedRepo: onlyRepo, reason: 'single' };
-  }
-
-  // 2. For fine-grained PATs, GitHub always includes all owned public repos alongside
-  // any explicitly granted private repo(s). If exactly one private repo is exposed and
-  // no repo is selected yet, auto-select that private repo and pin it to the top.
-  if (isFineGrainedToken() && !state.selectedRepo) {
-    const privateRepos = state.repos.filter((repo) => repo.private);
-    if (privateRepos.length === 1) {
-      const onlyPrivate = privateRepos[0];
-      els.repoSearch.value = '';
-      setFieldError(els.repoSearch, els.repoError, '');
-      switchRepoTab('existing');
-      await selectRepository(onlyPrivate);
-      return { autoSelectedRepo: onlyPrivate, reason: 'single-private' };
-    }
+    return { autoSelectedRepo: onlyRepo };
   }
 
   renderRepoList();
-  return { autoSelectedRepo: null, reason: null };
+
+  const accessProblem = {
+    none: 'This token cannot write to any of your repositories. On GitHub, edit the token, set Repository permissions > Contents to "Read and write", then click Refresh.',
+    unknown: 'GitHub did not answer every access check (possibly a rate limit). Select your repository below, or wait a minute and click Refresh.',
+  }[res.writeAccess];
+  if (accessProblem) showBanner('error', accessProblem);
+
+  return { autoSelectedRepo: null, accessProblem };
 }
 
 async function handleVerifyToken() {
@@ -694,7 +684,7 @@ async function handleVerifyToken() {
       'success',
       `Verified @${res.user.login} and auto-selected ${repo.fullName} (${els.branchInput.value || repo.defaultBranch || 'main'}). Click "Save Configuration" to finish.`
     );
-  } else if (loadResult !== null) {
+  } else if (loadResult !== null && !loadResult.accessProblem) {
     showBanner('success', `Verified GitHub account @${res.user.login}. Choose or create your repository below.`);
   }
 }

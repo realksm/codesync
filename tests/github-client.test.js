@@ -303,9 +303,77 @@ test('listRepositories filters out read-only public repos when fine-grained PAT 
   };
 
   const client = createGitHubClient('github_pat_scoped_123', mockFetch);
-  const repos = await client.listRepositories();
+  const { repos } = await client.listRepositories();
 
   assert.equal(repos.length, 1);
   assert.equal(repos[0].fullName, 'realksm/LeetCode');
   assert.equal(repos[0].canPush, true);
+});
+
+function scopedTokenFetch(repos, probeResponse) {
+  const probes = [];
+  const fetchImpl = async (url, options = {}) => {
+    if (url.includes('/user/repos')) {
+      return jsonResponse(
+        repos.map((r, i) => ({
+          id: i + 1,
+          full_name: `me/${r.name}`,
+          owner: { login: 'me' },
+          default_branch: 'main',
+          // GitHub reports the user's own role here, not what the token was granted.
+          permissions: { admin: true, push: true, pull: true },
+          ...r,
+        }))
+      );
+    }
+    assert.equal(options.method, 'POST');
+    assert.equal(JSON.parse(options.body).sha, '0'.repeat(40));
+    const name = url.match(/\/repos\/me\/([^/]+)\/git\/refs$/)[1];
+    probes.push(name);
+    const [status, message] = probeResponse(name);
+    return jsonResponse({ message }, status);
+  };
+  return { fetchImpl, probes };
+}
+
+const DENIED = [403, 'Resource not accessible by personal access token'];
+const GRANTED = [422, 'Object does not exist'];
+const names = (repos) => repos.map((r) => r.name);
+
+for (const [label, isPrivate, response] of [
+  ['public', false, GRANTED],
+  ['private', true, GRANTED],
+  ['empty', false, [409, 'Git Repository is empty.']],
+]) {
+  test(`listRepositories detects the sole ${label} repo a fine-grained PAT can write to`, async () => {
+    const { fetchImpl } = scopedTokenFetch(
+      [{ name: 'a', private: false }, { name: 'target', private: isPrivate }, { name: 'b', private: false }],
+      (name) => (name === 'target' ? response : DENIED)
+    );
+    const { repos, writeAccess } = await createGitHubClient('github_pat_x', fetchImpl).listRepositories({ detectSoleRepo: true });
+    assert.deepEqual(names(repos), ['target']);
+    assert.equal(writeAccess, 'sole');
+  });
+}
+
+test('listRepositories keeps the full list when sole access is not established', async () => {
+  const list = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+  const cases = [
+    ['multiple', (name) => (name === 'c' ? DENIED : GRANTED)],
+    ['none', () => DENIED],
+    ['unknown', (name) => (name === 'a' ? GRANTED : [403, 'You have exceeded a secondary rate limit'])],
+  ];
+  for (const [expected, respond] of cases) {
+    const { fetchImpl } = scopedTokenFetch(list, respond);
+    const { repos, writeAccess } = await createGitHubClient('github_pat_x', fetchImpl).listRepositories({ detectSoleRepo: true });
+    assert.deepEqual(names(repos), ['a', 'b', 'c']);
+    assert.equal(writeAccess, expected);
+  }
+});
+
+test('listRepositories does not check write access for classic tokens or unless asked', async () => {
+  const { fetchImpl, probes } = scopedTokenFetch([{ name: 'a' }, { name: 'b' }], () => GRANTED);
+  await createGitHubClient('ghp_x', fetchImpl).listRepositories({ detectSoleRepo: true });
+  await createGitHubClient('github_pat_x', fetchImpl).listRepositories();
+  assert.deepEqual(probes, []);
 });

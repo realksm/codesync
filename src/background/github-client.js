@@ -5,6 +5,8 @@
  */
 
 const GITHUB_API_BASE = 'https://api.github.com';
+const REPOS_PER_PAGE = 100;
+const ACCESS_PROBE_BATCH_SIZE = 10;
 
 export class GitHubApiError extends Error {
   /**
@@ -159,12 +161,20 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
 
   /**
    * Lists repositories accessible to the authenticated user (most recently updated first).
-   * For fine-grained PATs, GitHub includes all public repos with `permissions.push === false`
-   * alongside the explicitly granted repo(s) with `permissions.push === true`.
+   * For fine-grained PATs, GitHub also includes the user's public repos that were never granted
+   * to the token, and `permissions` may describe the user's role rather than the token's access.
+   * With `detectSoleRepo`, write access is checked per repo, and if the token can write to
+   * exactly one repo (public or private) only that repo is returned.
+   *
+   * `writeAccess` is the outcome of that check: 'sole', 'multiple', 'none', 'unknown'
+   * (inconclusive), or 'unchecked'.
+   *
+   * @param {{ detectSoleRepo?: boolean }} [options]
+   * @returns {Promise<{ repos: object[], writeAccess: string }>}
    */
-  async function listRepositories() {
+  async function listRepositories({ detectSoleRepo = false } = {}) {
     const { data } = await request(
-      '/user/repos?sort=updated&direction=desc&per_page=100&affiliation=owner,collaborator,organization_member'
+      `/user/repos?sort=updated&direction=desc&per_page=${REPOS_PER_PAGE}&affiliation=owner,collaborator,organization_member`
     );
     const mapped = (Array.isArray(data) ? data : []).map((repo) => {
       const hasPermissionsObj = repo && typeof repo.permissions === 'object' && repo.permissions !== null;
@@ -182,11 +192,64 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
         htmlUrl: repo.html_url,
         updatedAt: repo.updated_at,
         canPush,
+        archived: Boolean(repo.archived),
       };
     });
 
     const writable = mapped.filter((repo) => repo.canPush);
-    return writable.length > 0 ? writable : mapped;
+    const repos = writable.length > 0 ? writable : mapped;
+
+    // A full page may hide further repos, so "exactly one" could not be established.
+    const isCompleteList = mapped.length < REPOS_PER_PAGE;
+    if (detectSoleRepo && isCompleteList && repos.length > 1 && cleanToken.startsWith('github_pat_')) {
+      const { status, repo } = await checkWriteAccess(repos.filter((r) => !r.archived));
+      return { repos: status === 'sole' ? [repo] : repos, writeAccess: status };
+    }
+    return { repos, writeAccess: 'unchecked' };
+  }
+
+  /**
+   * Checks whether the token itself can write to a repo, without changing anything: it asks
+   * GitHub to create a ref at an all-zero commit SHA, which can never succeed. A token with
+   * write access gets a validation error (422, or 409 for an empty repo); one without gets 403/404.
+   *
+   * @returns {Promise<boolean|null>} `null` when the answer is inconclusive (rate limit, network…).
+   */
+  async function canTokenWrite({ owner, name }) {
+    try {
+      await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: 'refs/heads/codesync-access-check', sha: '0'.repeat(40) }),
+      });
+      return true;
+    } catch (err) {
+      if (!(err instanceof GitHubApiError)) throw err;
+      if (err.status === 422 || err.status === 409) return true;
+      if (err.status === 404) return false;
+      if (err.status === 403) {
+        return /rate limit|abuse/i.test(`${err.message} ${err.details?.message || ''}`) ? null : false;
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Finds out whether the token can write to one repo, several, or none.
+   * Stops as soon as the answer is known or a check is inconclusive.
+   */
+  async function checkWriteAccess(repos) {
+    let soleRepo = null;
+    for (let i = 0; i < repos.length; i += ACCESS_PROBE_BATCH_SIZE) {
+      const batch = repos.slice(i, i + ACCESS_PROBE_BATCH_SIZE);
+      const results = await Promise.all(batch.map(canTokenWrite));
+      if (results.includes(null)) return { status: 'unknown' };
+      for (const [idx, writable] of results.entries()) {
+        if (!writable) continue;
+        if (soleRepo) return { status: 'multiple' };
+        soleRepo = batch[idx];
+      }
+    }
+    return soleRepo ? { status: 'sole', repo: soleRepo } : { status: 'none' };
   }
 
   /**

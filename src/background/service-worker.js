@@ -843,8 +843,10 @@ async function handleMessage(message, sender) {
       }
       const token = payload?.token || (await getConfig()).token;
       const client = createGitHubClient(token);
-      const repos = await client.listRepositories();
-      return { ok: true, repos };
+      const { repos, writeAccess } = await client.listRepositories({
+        detectSoleRepo: Boolean(payload?.detectSoleRepo),
+      });
+      return { ok: true, repos, writeAccess };
     }
 
     case MESSAGE_TYPES.LIST_BRANCHES: {
