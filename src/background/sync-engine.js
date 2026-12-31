@@ -10,12 +10,19 @@ import {
   normalizeDifficulty,
   upsertApproachSection,
 } from '../shared/formatter.js';
-import { updateRootReadmeContent } from '../shared/readme-index.js';
 import {
+  parseManagedRows,
+  ROOT_README_END,
+  ROOT_README_START,
+  updateRootReadmeContent,
+} from '../shared/readme-index.js';
+import {
+  computeStats,
   getConfig,
   getHistory,
   isSubmissionPushed,
   markSubmissionPushed,
+  mergeHistoryEntries,
   recordHistory,
 } from '../shared/storage.js';
 import { normalizeSubmission } from '../platforms/platform-registry.js';
@@ -826,6 +833,171 @@ export async function rebuildRootReadme({
       error: err?.message || 'Failed to rebuild root README.md on GitHub.',
     };
   }
+}
+
+function safeDecodePath(rawPath) {
+  const clean = String(rawPath || '').replace(/^\.\//, '').replace(/^\/+/, '').trim();
+  if (!clean) return '';
+  return clean
+    .split('/')
+    .map((seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })
+    .join('/');
+}
+
+function parseRowMetadata(row) {
+  const rawTitle = String(row?.displayTitle || '').trim();
+  let problemId = '';
+  let problemTitle = rawTitle;
+
+  const idMatch = /^([A-Za-z0-9_-]+)\.\s+(.+)$/.exec(rawTitle);
+  if (idMatch) {
+    const rawId = idMatch[1];
+    problemId = /^\d+$/.test(rawId) ? String(Number.parseInt(rawId, 10)) : rawId;
+    problemTitle = idMatch[2].trim();
+  }
+
+  const solutionPath = safeDecodePath(row?.solutions?.[0]?.path || '');
+  const lastSlash = solutionPath.lastIndexOf('/');
+  const folderPath = lastSlash > 0 ? solutionPath.slice(0, lastSlash) : '';
+
+  let problemSlug = '';
+  const urlStr = String(row?.problemUrl || '').trim();
+  if (urlStr) {
+    const lcMatch = /\/problems\/([^/?#]+)/i.exec(urlStr);
+    if (lcMatch) problemSlug = lcMatch[1].toLowerCase();
+  }
+  if (!problemSlug && folderPath) {
+    const leaf = folderPath.split('/').pop() || '';
+    problemSlug = leaf.replace(/^\d+-/, '').toLowerCase();
+  }
+  if (!problemSlug && problemTitle) {
+    problemSlug = problemTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  return {
+    problemId,
+    problemTitle: problemTitle || problemSlug || 'Untitled',
+    problemSlug,
+    solutionPath,
+    folderPath,
+  };
+}
+
+/**
+ * Syncs any problems already indexed in the GitHub repo's root README.md into local
+ * history so total solved counts and search stay accurate across devices or large imports.
+ * Never mutates GitHub and never overwrites richer local entries.
+ *
+ * @param {object} [deps]
+ */
+export async function syncHistoryFromGithub({
+  storageArea = chrome.storage.local,
+  clientFactory = createGitHubClient,
+} = {}) {
+  const config = await getConfig(storageArea);
+  if (!config.setupComplete || !config.token || !config.owner || !config.repo) {
+    return {
+      ok: false,
+      code: 'NOT_CONFIGURED',
+      error: 'GitHub repository is not configured yet.',
+    };
+  }
+
+  const client = clientFactory(config.token);
+  const branch = config.branch || 'main';
+
+  let readmeContent = null;
+  try {
+    readmeContent = await client.getFileContent({
+      owner: config.owner,
+      repo: config.repo,
+      branch,
+      path: 'README.md',
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      code: err?.status ? `GITHUB_${err.status}` : 'README_FETCH_FAILED',
+      error: err?.message || 'Could not read README.md from GitHub.',
+    };
+  }
+
+  if (!readmeContent) {
+    const currentHistory = await getHistory(storageArea);
+    return {
+      ok: true,
+      added: 0,
+      totalInReadme: 0,
+      totalHistory: currentHistory.length,
+      stats: computeStats(currentHistory),
+    };
+  }
+
+  const startIdx = readmeContent.indexOf(ROOT_README_START);
+  const endIdx = readmeContent.indexOf(ROOT_README_END);
+  const managedBlock =
+    startIdx !== -1 && endIdx !== -1 && endIdx > startIdx
+      ? readmeContent.slice(startIdx + ROOT_README_START.length, endIdx)
+      : readmeContent;
+
+  const rows = parseManagedRows(managedBlock);
+  const importedEntries = rows.map((row) => {
+    const platform = row.platform || 'LeetCode';
+    const meta = parseRowMetadata(row);
+    const encodedPath = meta.solutionPath
+      ? meta.solutionPath
+          .split('/')
+          .map((seg) => encodeURIComponent(seg))
+          .join('/')
+      : '';
+    const solutionUrl = encodedPath
+      ? `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/blob/${encodeURIComponent(branch)}/${encodedPath}`
+      : '';
+
+    return {
+      id: `github:${platform.toLowerCase()}:${meta.folderPath || meta.problemSlug}`,
+      dedupKey: '',
+      platform,
+      problemId: meta.problemId,
+      problemTitle: meta.problemTitle,
+      problemSlug: meta.problemSlug,
+      problemUrl: row.problemUrl || '',
+      difficulty: normalizeDifficulty(row.difficulty),
+      language: Array.isArray(row.languages) && row.languages.length > 0 ? row.languages[0] : '',
+      solutionPath: meta.solutionPath,
+      folderPath: meta.folderPath,
+      repoFullName: `${config.owner}/${config.repo}`,
+      branch,
+      runtime: row.runtime || '',
+      memory: '',
+      isManual: false,
+      timestamp: null,
+      syncedFromGithub: true,
+      status: 'synced',
+      error: '',
+      commitSha: '',
+      commitUrl: '',
+      solutionUrl,
+    };
+  });
+
+  const { history: mergedHistory, added } = await mergeHistoryEntries(importedEntries, storageArea);
+  return {
+    ok: true,
+    added,
+    totalInReadme: rows.length,
+    totalHistory: mergedHistory.length,
+    stats: computeStats(mergedHistory),
+  };
 }
 
 /**

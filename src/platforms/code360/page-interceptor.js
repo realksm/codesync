@@ -25,6 +25,9 @@
 
   function detectCode360Language(editorLang) {
     const selectors = [
+      'mat-select.language-select .mat-select-value-text',
+      'mat-select.language-select .mat-mdc-select-value-text',
+      'mat-select.language-select',
       '[class*="language"] .mat-select-value-text',
       '[class*="language"] .mat-mdc-select-value-text',
       '[class*="language-dropdown"] [class*="selected"]',
@@ -168,9 +171,9 @@
     }
   });
 
-  utils.hookNetwork(({ url, method, requestBody, responseJson }) => {
+  utils.hookNetwork(({ url, method, requestBody, responseJson, status }) => {
     if (!url || !responseJson || typeof responseJson !== 'object') return;
-    if (!/(naukri\.com|codingninjas\.com|code360)/i.test(url)) return;
+    if (!url.startsWith('/') && !/(naukri\.com|codingninjas\.com|code360)/i.test(url)) return;
 
     const reqObj = utils.parseBodySafe(requestBody) || {};
     const reqMode = String(
@@ -194,6 +197,11 @@
         reqMode === 'submit');
 
     if (isSubmitPost) {
+      if (typeof status === 'number' && (status < 200 || status >= 300)) {
+        lastSubmitIntentAt = 0;
+        window.postMessage({ source: PAGE_SOURCE, type: 'SUBMISSION_FAILED', payload: { status } }, '*');
+        return;
+      }
       const node = extractSubmissionNode(responseJson) || responseJson;
       const subId = String(
         node.submission_id ||
@@ -229,6 +237,7 @@
       if (subId) {
         pendingSubmissions.set(subId, record);
       }
+      utils.debug('code360', 'submit captured', { subId, slug: record.problemSlug, lang: record.language });
 
       window.postMessage(
         {

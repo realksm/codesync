@@ -22,7 +22,9 @@
   function detectGfgLanguage(editorLang) {
     const selectors = [
       '.problems_language_dropdown__text',
+      '[class*="problems_language_dropdown"] .text',
       '[class*="problems_language"] .text',
+      '[class*="problems_language_dropdown"]',
       '[class*="language"] .divider.text',
       '.ui.selection.dropdown .text',
       'select[name="language"]',
@@ -61,8 +63,8 @@
     return false;
   }
 
-  utils.hookNetwork(({ url, method, requestBody, responseJson }) => {
-    if (!url || !/geeksforgeeks\.org/i.test(url)) return;
+  utils.hookNetwork(({ url, method, requestBody, responseJson, status }) => {
+    if (!url || (!url.startsWith('/') && !/geeksforgeeks\.org/i.test(url))) return;
 
     // 1. Capture submit request (ignore compile/run-only calls)
     const isSubmitUrl =
@@ -71,6 +73,11 @@
       !/compile|run|custom/i.test(url);
 
     if (isSubmitUrl && responseJson) {
+      if (typeof status === 'number' && (status < 200 || status >= 300)) {
+        window.postMessage({ source: PAGE_SOURCE, type: 'SUBMISSION_FAILED', payload: { status } }, '*');
+        return;
+      }
+      utils.debug('gfg', 'submit intercepted', { url, responseJson });
       const reqObj = utils.parseBodySafe(requestBody) || {};
       const subId = String(
         responseJson.submission_id ||

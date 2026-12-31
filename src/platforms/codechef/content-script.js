@@ -11,8 +11,6 @@
 
   const metadataCache = new Map();
   const handledIds = new Set();
-  let lastSubmitIntentAt = 0;
-  let lastDomSyncAt = 0;
 
   function parseRouteInfo(pathname) {
     const p = pathname || window.location.pathname || '';
@@ -70,9 +68,11 @@
       // Fallback to DOM below
     }
 
-    const titleEl = document.querySelector('h1, [class*="problem-name"], [class*="problemTitle"]');
+    const titleEl = document.querySelector('#problem-statement h3, h1, [class*="problem-name"], [class*="problemTitle"]');
     const problemTitle = (titleEl?.textContent || '').trim() || code;
-    const diffMatch = /Difficulty:\s*(\d+)/i.exec(document.body?.innerText || '');
+    const diffContainerText =
+      document.querySelector('[class*="difficulty-ratings"]')?.textContent || document.body?.innerText || '';
+    const diffMatch = /Difficulty:\s*(\d+)/i.exec(diffContainerText);
     const descEl = document.querySelector('#problem-statement, [class*="problem-statement"]');
 
     const fallback = {
@@ -144,11 +144,24 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_STARTED') {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
+      } else if (msg.type === 'SUBMISSION_FAILED') {
+        domWatcher.disarm();
       } else if (msg.type === 'SUBMISSION_ACCEPTED') {
+        domWatcher.disarm();
         syncCcSubmission(msg.payload, false);
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: '[class*="status-title"], [class*="submission-result"], [class*="verdict"], h1, h2, h3, h4, span, div',
+    isAcceptedText: (txt) => /correct answer/i.test(txt),
+    onAccepted: () => {
+      syncCcSubmission(
+        { submissionId: `cc_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
+        false
+      );
     },
   });
 
@@ -161,30 +174,9 @@
       if (!btn) return;
       const txt = (btn.textContent || '').trim().toLowerCase();
       if (txt === 'submit' || (txt.includes('submit') && !txt.includes('run'))) {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
       }
     },
     true
   );
-
-  // DOM fallback observer for "Correct Answer"
-  const domObserver = new MutationObserver(() => {
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastDomSyncAt < 8_000) return;
-
-    const resultNode = document.querySelector(
-      '[class*="status-title"], [class*="submission-result"], [class*="verdict"]'
-    );
-    if (resultNode && /correct answer/i.test(resultNode.textContent || '')) {
-      lastDomSyncAt = Date.now();
-      lastSubmitIntentAt = 0;
-      syncCcSubmission({ submissionId: `cc_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` }, false);
-    }
-  });
-
-  if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
 })();

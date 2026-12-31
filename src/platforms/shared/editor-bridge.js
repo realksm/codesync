@@ -5,6 +5,23 @@
 (function initCodeSyncPageUtils() {
   if (window.CodeSyncPageUtils) return;
 
+  function isDebugEnabled() {
+    try {
+      return window.localStorage?.getItem('codesync_debug') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function debug(tag, ...args) {
+    if (!isDebugEnabled()) return;
+    try {
+      console.log(`[CodeSync:${tag}]`, ...args);
+    } catch {
+      // ignore console errors
+    }
+  }
+
   function extractUrl(input) {
     if (typeof input === 'string') return input;
     if (input instanceof URL) return input.href;
@@ -53,24 +70,27 @@
       if (monacoApi?.editor && typeof monacoApi.editor.getModels === 'function') {
         const models = monacoApi.editor.getModels();
         if (Array.isArray(models) && models.length > 0) {
-          const candidates = models
+          const allNonEmpty = models
             .map((m) => ({
               value: typeof m.getValue === 'function' ? m.getValue() : '',
               langId: typeof m.getLanguageId === 'function' ? m.getLanguageId() : '',
             }))
-            .filter((m) => m.value && m.value.trim().length > 0 && m.langId !== 'plaintext');
+            .filter((m) => m.value && m.value.trim().length > 0);
 
-          if (candidates.length > 0) {
-            const best = candidates[candidates.length - 1];
+          const codeModels = allNonEmpty.filter(
+            (m) => m.langId !== 'plaintext' && m.langId !== 'json' && m.langId !== 'markdown'
+          );
+          if (codeModels.length > 0) {
+            const best = codeModels[codeModels.length - 1];
             return { code: best.value, language: best.langId, editor: 'monaco' };
           }
-          const fallback = models
-            .map((m) => ({
-              value: typeof m.getValue === 'function' ? m.getValue() : '',
-              langId: typeof m.getLanguageId === 'function' ? m.getLanguageId() : '',
-            }))
-            .find((m) => m.value && m.value.trim().length > 0);
-          if (fallback) {
+          const nonPlain = allNonEmpty.filter((m) => m.langId !== 'plaintext');
+          if (nonPlain.length > 0) {
+            const best = nonPlain[nonPlain.length - 1];
+            return { code: best.value, language: best.langId, editor: 'monaco' };
+          }
+          if (allNonEmpty.length > 0) {
+            const fallback = allNonEmpty[0];
             return { code: fallback.value, language: fallback.langId, editor: 'monaco' };
           }
         }
@@ -302,6 +322,8 @@
   }
 
   window.CodeSyncPageUtils = {
+    isDebugEnabled,
+    debug,
     extractUrl,
     parseJsonSafe,
     parseBodySafe,

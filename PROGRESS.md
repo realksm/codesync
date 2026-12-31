@@ -6,9 +6,9 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v2.1.1` (Zero-Burst Inline Tree Commits & Rate-Limit Recovery) | https://github.com/realksm/codesync |
-| **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
-| **Automated Tests** | 74 / 74 passing | `npm test` across 7 suites (zero external dependencies) |
+| **Current Release** | `v2.2.0` (10-Platform Live Verification, Draggable Dock & GitHub README Sync) | https://github.com/realksm/codesync |
+| **Active Platforms** | 10 / 10 active & live-verified | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
+| **Automated Tests** | 89 / 89 passing | `npm test` across 8 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
@@ -75,6 +75,19 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] **Eliminated `POST /git/blobs` Bursts**: Switched `commitFiles()` in `src/background/github-client.js` to send UTF-8 file `content` inline on `POST /git/trees`, reducing a 40-problem batch commit from 84 write requests (81 concurrent) down to 3 serial requests (`POST /git/trees` -> `POST /git/commits` -> `PATCH /git/refs`).
 - [x] **Accurate Secondary Rate-Limit Errors**: Fixed `403` / `429` handling to detect GitHub secondary/abuse rate limits and extract `Retry-After` / `x-ratelimit-reset` instead of misleadingly showing `"Permission denied"`.
 - [x] **Retry-After Recovery**: Updated `syncBatchSubmissions()` and `backfill-engine.js` `syncWithRetry()` to honor GitHub's `Retry-After` header with live wait status and abortable sleeps, plus serial 1.5s spacing between multi-chunk batch commits (**74 / 74** tests passing, **`100/100 A+`**).
+
+### v2.2.0 — All 10 Platforms Live-Verified, Draggable Dock, Scoped-PAT Persistence & Full History Sync (2026-12-31)
+- [x] **10 / 10 Platforms Verified Live End-to-End**: Audited live public DOMs and verified real submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360.
+- [x] **Platform Adapter Fixes**:
+  - **TakeUForward**: Added `/practice/<track>/<slug>` route support, numeric `problemId` extraction, live `Programming language` / `Submit Code` selectors, and camelCase `runCode`/`execute` exclusion.
+  - **AtCoder**: Fixed submission row ID extraction (`a.submission-details-link` prioritized over language filter link `/submissions/me?f.Language=...`), `#submit` click capture even before textarea flush, `/submissions/me/status/json` polling hook, and `KiB` memory parsing.
+  - **GeeksforGeeks & Code360**: Allowed relative API URLs (`/...`), fixed GFG spaceless `Difficulty: BasicAccuracy` parsing, and added live `.difficulty-level` / `mat-select.language-select` selectors.
+  - **CodeChef, Codeforces, HackerRank & NeetCode**: Mapped numeric CodeChef language IDs (`116` -> `Python3`, `44` -> `C++`, etc.), enabled Codeforces file-upload pending capture + shift-resilient status row parsing, and added live HackerRank & NeetCode selectors.
+- [x] **Stale-Verdict & Throttle Guards**: Added shared diff-only `createDomVerdictWatcher()` in `src/platforms/shared/widget.js` plus HTTP 2xx guards across all 6 DOM-fallback adapters so pre-existing Run `"Accepted"` text or HTTP 429 throttled submits never trigger false-positive commits.
+- [x] **Smart Dock Placement & Drag-to-Move**: Non-overlapping default placements on GeeksforGeeks & CodeChef (`bottom: 76px`), Codeforces (`bottom: 20px; left: 20px`), plus a 6-dot drag grip on all 10 platforms (persisted per site in `localStorage`, double-click to reset).
+- [x] **Scoped Fine-Grained PAT Persistence**: Cached `tokenWriteAccess` (`sole` / `multiple`) so reopening Settings stays locked to a single-repo PAT without re-showing unrelated public repos.
+- [x] **Unlimited-Scale Local History & GitHub README Sync**: Raised `MAX_HISTORY_ITEMS` (`100` -> `5000`) and `MAX_DEDUP_IDS` (`500` -> `5000`), added `syncHistoryFromGithub()` (`SYNC_HISTORY_FROM_GITHUB`) with auto-sync + manual **Sync** button + 50-item pagination in the Popup.
+- [x] **Opt-In Diagnostic Mode & Automated Adapter Test Suite**: Added `localStorage.setItem('codesync_debug', '1')` logging across all 10 platforms and `tests/platform-adapters.test.js` (**89 / 89** tests passing, **`100/100 A+`** Tastemaker score, `dist/codesync-v2.2.0.zip`).
 
 ---
 

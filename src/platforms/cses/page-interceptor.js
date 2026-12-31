@@ -146,6 +146,7 @@
       }
 
       try {
+        utils.debug('cses', 'form submit captured', { taskId, language, codeLen: code.length });
         window.sessionStorage.setItem(
           PENDING_KEY,
           JSON.stringify({

@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_CONFIG = {
   token: '',
+  tokenWriteAccess: '',
   username: '',
   avatarUrl: '',
   owner: '',
@@ -49,6 +50,7 @@ export const MESSAGE_TYPES = {
   GET_BACKFILL_STATUS: 'CODESYNC_GET_BACKFILL_STATUS',
   CONTROL_BACKFILL: 'CODESYNC_CONTROL_BACKFILL',
   REBUILD_ROOT_README: 'CODESYNC_REBUILD_ROOT_README',
+  SYNC_HISTORY_FROM_GITHUB: 'CODESYNC_SYNC_HISTORY_FROM_GITHUB',
 };
 
 export const PAGE_BRIDGE = {
@@ -62,5 +64,5 @@ export const PAGE_BRIDGE = {
   },
 };
 
-export const MAX_HISTORY_ITEMS = 100;
-export const MAX_DEDUP_IDS = 500;
+export const MAX_HISTORY_ITEMS = 5000;
+export const MAX_DEDUP_IDS = 5000;

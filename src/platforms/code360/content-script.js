@@ -12,7 +12,6 @@
   if (!window.CodeSyncWidget) return;
 
   const handledIds = new Set();
-  let lastSubmitIntentAt = 0;
   let lastAutoSyncAt = 0;
 
   function parseProblemUrlInfo(pathname) {
@@ -47,6 +46,7 @@
 
   function extractDifficulty() {
     const diffSelectors = [
+      '.difficulty-level',
       '[class*="difficulty"]',
       '[data-testid*="difficulty"]',
       '[class*="problem-level"]',
@@ -197,12 +197,28 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_STARTED') {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
+      } else if (msg.type === 'SUBMISSION_FAILED') {
+        domWatcher.disarm();
       } else if (msg.type === 'SUBMISSION_ACCEPTED') {
-        lastSubmitIntentAt = 0;
+        domWatcher.disarm();
         syncCode360Submission(msg.payload, false);
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: 'h1, h2, h3, h4, span, div, p',
+    isAcceptedText: (txt, el) => {
+      if (/\bnot\s+accepted\b|\bpartially\s+accepted\b/i.test(txt)) return false;
+      if (el.children.length === 0 && /^(Accepted!?|All test cases passed!?)$/i.test(txt)) return true;
+      return /all\s+test\s*cases?\s+passed/i.test(txt) && txt.length < 160;
+    },
+    onAccepted: () => {
+      syncCode360Submission(
+        { submissionId: `code360_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
+        false
+      );
     },
   });
 
@@ -218,57 +234,10 @@
         txt === 'submit' ||
         (txt.includes('submit') && !txt.includes('run') && !txt.includes('compile'))
       ) {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
         window.postMessage({ source: CONTENT_SOURCE, type: 'SUBMIT_INTENT' }, '*');
       }
     },
     true
   );
-
-  // DOM fallback observer for "Accepted" or "All test cases passed" right after Submit click
-  const domObserver = new MutationObserver(() => {
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastAutoSyncAt < 8_000) return;
-
-    const resultContainers = document.querySelectorAll(
-      '[class*="result"], [class*="verdict"], [class*="submission"], [class*="output"], [class*="status"], [class*="console"]'
-    );
-    for (const container of resultContainers) {
-      const text = (container.innerText || container.textContent || '').trim();
-      if (!text || text.length > 4000) continue;
-      if (/\bnot\s+accepted\b|\bpartially\s+accepted\b/i.test(text)) continue;
-
-      if (
-        /all\s+test\s*cases?\s+passed/i.test(text) ||
-        /(?:^|\n)\s*accepted!?\s*(?:$|\n)/i.test(text)
-      ) {
-        lastSubmitIntentAt = 0;
-        syncCode360Submission(
-          { submissionId: `code360_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
-          false
-        );
-        return;
-      }
-    }
-
-    const leafNodes = document.querySelectorAll('h1, h2, h3, h4, span, div, p');
-    for (const el of leafNodes) {
-      if (el.children.length > 0) continue;
-      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (/^(Accepted!?|All test cases passed!?)$/i.test(txt)) {
-        lastSubmitIntentAt = 0;
-        syncCode360Submission(
-          { submissionId: `code360_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
-          false
-        );
-        break;
-      }
-    }
-  });
-
-  if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
 })();

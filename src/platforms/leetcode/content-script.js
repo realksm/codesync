@@ -541,12 +541,18 @@
           gap: 10px;
           pointer-events: none;
         }
+        .cs-wrapper.align-left {
+          align-items: flex-start;
+        }
         .cs-toasts {
           display: flex;
           flex-direction: column;
           align-items: flex-end;
           gap: 8px;
           max-width: 340px;
+        }
+        .cs-wrapper.align-left .cs-toasts {
+          align-items: flex-start;
         }
         .cs-toast {
           pointer-events: auto;
@@ -800,6 +806,30 @@
         .cs-dock.hidden {
           display: none;
         }
+        .cs-drag-handle {
+          appearance: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 18px;
+          padding: 0;
+          background: transparent;
+          color: var(--cs-muted);
+          border: none;
+          border-right: 1px solid var(--cs-border);
+          cursor: grab;
+          touch-action: none;
+          flex-shrink: 0;
+          transition: background-color 120ms var(--cs-ease-out), color 120ms var(--cs-ease-out);
+        }
+        .cs-drag-handle:active {
+          cursor: grabbing;
+          color: var(--cs-text);
+        }
+        .cs-drag-handle:focus-visible {
+          outline: none;
+          box-shadow: var(--cs-focus-ring);
+        }
         .cs-dock-actions {
           display: inline-flex;
           align-items: stretch;
@@ -955,7 +985,7 @@
           }
         }
       </style>
-      <div class="cs-wrapper">
+      <div class="cs-wrapper" id="cs-wrapper">
         <div class="cs-toasts" id="cs-toasts" role="status" aria-live="polite" aria-atomic="false"></div>
         <div class="cs-note-popover hidden" id="cs-note-popover" role="dialog" aria-label="Approach and complexity notes">
           <div class="cs-note-header">
@@ -999,6 +1029,22 @@
           </div>
         </div>
         <div class="cs-dock" id="cs-dock">
+          <button
+            class="cs-drag-handle"
+            id="cs-drag-handle"
+            type="button"
+            title="Drag to move dock (double-click to reset)"
+            aria-label="Drag to reposition CodeSync dock"
+          >
+            <svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor" aria-hidden="true">
+              <circle cx="2" cy="2" r="1"></circle>
+              <circle cx="6" cy="2" r="1"></circle>
+              <circle cx="2" cy="6" r="1"></circle>
+              <circle cx="6" cy="6" r="1"></circle>
+              <circle cx="2" cy="10" r="1"></circle>
+              <circle cx="6" cy="10" r="1"></circle>
+            </svg>
+          </button>
           <div class="cs-dock-actions hidden" id="cs-dock-actions">
             <button class="cs-dock-btn" id="cs-note-btn" type="button" title="Add or edit approach notes" aria-expanded="false">Note</button>
             <button class="cs-dock-btn" id="cs-review-btn" type="button" title="Flag for spaced-repetition review" aria-pressed="false">Flag</button>
@@ -1015,7 +1061,95 @@
     `;
 
     dockEl = shadowRoot.getElementById('cs-dock');
+    const wrapperEl = shadowRoot.getElementById('cs-wrapper');
+    const dragHandleEl = shadowRoot.getElementById('cs-drag-handle');
     pushBtnEl = shadowRoot.getElementById('cs-push-btn');
+
+    const applyLcPos = (pos) => {
+      const vw = Math.max(320, window.innerWidth || 1280);
+      const vh = Math.max(240, window.innerHeight || 720);
+      const clampedBottom = Math.max(12, Math.min(vh - 64, Math.round(pos.bottom ?? 20)));
+      const useLeft = typeof pos.left === 'number' && typeof pos.right !== 'number';
+      host.style.bottom = `${clampedBottom}px`;
+      host.style.top = 'auto';
+      if (useLeft) {
+        host.style.left = `${Math.max(12, Math.min(vw - 140, Math.round(pos.left)))}px`;
+        host.style.right = 'auto';
+      } else {
+        host.style.right = `${Math.max(12, Math.min(vw - 140, Math.round(pos.right ?? 20)))}px`;
+        host.style.left = 'auto';
+      }
+      wrapperEl?.classList.toggle('align-left', useLeft);
+    };
+
+    try {
+      const savedRaw = window.localStorage?.getItem('codesync_dock_pos_leetcode');
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed && typeof parsed.bottom === 'number') applyLcPos(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    if (dragHandleEl) {
+      let dragState = null;
+      dragHandleEl.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const rect = host.getBoundingClientRect();
+        dragState = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          origLeft: rect.left,
+          origBottom: window.innerHeight - rect.bottom,
+          width: rect.width,
+          moved: false,
+        };
+        dragHandleEl.setPointerCapture?.(event.pointerId);
+      });
+      dragHandleEl.addEventListener('pointermove', (event) => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        const dx = event.clientX - dragState.startX;
+        const dy = event.clientY - dragState.startY;
+        if (!dragState.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+        dragState.moved = true;
+        const vw = Math.max(320, window.innerWidth || 1280);
+        const vh = Math.max(240, window.innerHeight || 720);
+        const nextLeft = Math.max(12, Math.min(vw - Math.max(140, dragState.width) - 12, dragState.origLeft + dx));
+        const nextBottom = Math.max(12, Math.min(vh - 64, dragState.origBottom - dy));
+        const nextPos =
+          nextLeft + dragState.width / 2 < vw / 2
+            ? { bottom: Math.round(nextBottom), left: Math.round(nextLeft) }
+            : { bottom: Math.round(nextBottom), right: Math.round(Math.max(12, vw - (nextLeft + dragState.width))) };
+        dragState.lastPos = nextPos;
+        applyLcPos(nextPos);
+      });
+      const endDrag = (event) => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        if (dragState.moved && dragState.lastPos) {
+          try {
+            window.localStorage?.setItem('codesync_dock_pos_leetcode', JSON.stringify(dragState.lastPos));
+          } catch {
+            // ignore
+          }
+        }
+        dragHandleEl.releasePointerCapture?.(event.pointerId);
+        dragState = null;
+      };
+      dragHandleEl.addEventListener('pointerup', endDrag);
+      dragHandleEl.addEventListener('pointercancel', endDrag);
+      dragHandleEl.addEventListener('dblclick', (event) => {
+        event.preventDefault();
+        try {
+          window.localStorage?.removeItem('codesync_dock_pos_leetcode');
+        } catch {
+          // ignore
+        }
+        applyLcPos({ bottom: 20, right: 20 });
+      });
+    }
     pushLabelEl = shadowRoot.getElementById('cs-label');
     statusDotEl = shadowRoot.getElementById('cs-dot');
     repoSubEl = shadowRoot.getElementById('cs-repo-sub');

@@ -5,11 +5,13 @@ import {
   rebuildRootReadme,
   retryFailedSync,
   syncBatchSubmissions,
+  syncHistoryFromGithub,
   syncSubmission,
   updateSubmissionNote,
 } from '../src/background/sync-engine.js';
-import { DEFAULT_CONFIG, MESSAGE_TYPES } from '../src/shared/constants.js';
-import { computeStats, getHistory, saveConfig } from '../src/shared/storage.js';
+import { DEFAULT_CONFIG, MAX_DEDUP_IDS, MAX_HISTORY_ITEMS, MESSAGE_TYPES } from '../src/shared/constants.js';
+import { buildActivityHeatmap } from '../src/shared/review-scheduler.js';
+import { computeStats, getHistory, recordHistory, saveConfig } from '../src/shared/storage.js';
 
 function createMemoryStorage() {
   const store = new Map();
@@ -819,4 +821,95 @@ test('syncBatchSubmissions retries on 403 secondary rate limit honoring retryAft
   assert.equal(res.imported, 1);
   assert.equal(attempts, 2);
   assert.deepEqual(sleeps, [12000]);
+});
+
+test('syncHistoryFromGithub restores missing problems from GitHub README.md beyond 100 without overwriting local entries or polluting heatmap', async () => {
+  assert.ok(MAX_HISTORY_ITEMS >= 5000);
+  assert.ok(MAX_DEDUP_IDS >= 5000);
+
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  // Seed 1 local entry with full commit metadata and timestamp
+  const localTs = Date.now() - 3600_000;
+  await recordHistory(
+    {
+      id: 'leetcode:1001',
+      dedupKey: 'leetcode:1001',
+      platform: 'LeetCode',
+      problemId: '1',
+      problemTitle: 'Two Sum',
+      problemSlug: 'two-sum',
+      problemUrl: 'https://leetcode.com/problems/two-sum/',
+      difficulty: 'Easy',
+      language: 'Python3',
+      solutionPath: 'LeetCode/Easy/0001-two-sum/solution.py',
+      folderPath: 'LeetCode/Easy/0001-two-sum',
+      timestamp: localTs,
+      commitSha: 'local_sha_1',
+      commitUrl: 'https://github.com/alice/dsa/commit/local_sha_1',
+      status: 'synced',
+    },
+    storageArea
+  );
+
+  // Build a GitHub README.md containing 120 problems (including #1 Two Sum)
+  const rows = [];
+  for (let i = 1; i <= 120; i++) {
+    const pad = String(i).padStart(4, '0');
+    const diff = i % 3 === 1 ? 'Easy' : i % 3 === 2 ? 'Medium' : 'Hard';
+    const slug = i === 1 ? 'two-sum' : `problem-${i}`;
+    const title = i === 1 ? 'Two Sum' : `Problem ${i}`;
+    rows.push(
+      `| LeetCode | [${pad}. ${title}](https://leetcode.com/problems/${slug}/) | ${diff} | Python3 | 5 ms | [solution.py](./LeetCode/${diff}/${pad}-${slug}/solution.py) |`
+    );
+  }
+  const readmeContent = [
+    '# My Solutions',
+    '<!-- CODESYNC:START -->',
+    '| Platform | Problem | Difficulty | Language | Runtime | Solution |',
+    '| :--- | :--- | :---: | :--- | :---: | :--- |',
+    ...rows,
+    '<!-- CODESYNC:END -->',
+  ].join('\n');
+
+  const clientFactory = () => ({
+    async getFileContent() {
+      return readmeContent;
+    },
+  });
+
+  const res = await syncHistoryFromGithub({ storageArea, clientFactory });
+  assert.equal(res.ok, true);
+  assert.equal(res.totalInReadme, 120);
+  assert.equal(res.added, 119);
+  assert.equal(res.stats.totalSolved, 120);
+  assert.equal(res.stats.easy, 40);
+  assert.equal(res.stats.medium, 40);
+  assert.equal(res.stats.hard, 40);
+
+  // Local entry #1 should stay intact at the top with its commitUrl & timestamp
+  const history = await getHistory(storageArea);
+  assert.equal(history.length, 120);
+  assert.equal(history[0].commitUrl, 'https://github.com/alice/dsa/commit/local_sha_1');
+  assert.equal(history[0].timestamp, localTs);
+
+  // Restored entries have timestamp: null so heatmap counts only real local timestamps
+  const heatmap = buildActivityHeatmap(history, { weeks: 12, utc: true });
+  assert.equal(heatmap.totalInWindow, 1);
+
+  // Running syncHistoryFromGithub a second time is idempotent
+  const second = await syncHistoryFromGithub({ storageArea, clientFactory });
+  assert.equal(second.ok, true);
+  assert.equal(second.added, 0);
+  assert.equal(second.stats.totalSolved, 120);
 });

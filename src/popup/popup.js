@@ -43,6 +43,7 @@ const els = {
   unconfiguredView: document.getElementById('unconfigured-view'),
   dashboardView: document.getElementById('dashboard-view'),
   startSetupBtn: document.getElementById('start-setup-btn'),
+  syncGithubBtn: document.getElementById('sync-github-btn'),
   changeRepoBtn: document.getElementById('change-repo-btn'),
 
   repoLink: document.getElementById('repo-link'),
@@ -95,13 +96,19 @@ const heatmapDateFormatter = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
+const HISTORY_PAGE_SIZE = 50;
+const AUTO_README_SYNC_TTL_MS = 5 * 60 * 1000;
+const LAST_README_SYNC_KEY = 'codesync_last_readme_sync_at';
+
 let fullHistory = [];
 let reviewMap = {};
 let activeFilter = 'all';
 let searchQuery = '';
 let openNoteFolderPath = '';
+let visibleHistoryLimit = HISTORY_PAGE_SIZE;
 let showAllDue = false;
 let clearTimer = null;
+let hasAutoSyncedThisOpen = false;
 let defaultHeatmapDetail = 'Hover a square to inspect daily sync count.';
 
 function sendBg(type, payload = {}) {
@@ -121,6 +128,7 @@ function openSetupPage() {
 }
 
 function formatRelativeTime(ts) {
+  if (!Number.isFinite(ts) || ts <= 0) return 'in repo';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 45) return 'just now';
 
@@ -590,9 +598,9 @@ function renderHistory() {
 
   els.historyList.innerHTML = '';
   const now = Date.now();
-  const limit = normalizedQuery ? 50 : 25;
+  const visibleItems = filtered.slice(0, visibleHistoryLimit);
 
-  for (const item of filtered.slice(0, limit)) {
+  for (const item of visibleItems) {
     const card = document.createElement('div');
     card.className = `history-item${item.status === 'failed' ? ' failed' : ''}`;
 
@@ -685,7 +693,7 @@ function renderHistory() {
       link.href = item.commitUrl || item.solutionUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = 'Commit ↗';
+      link.textContent = item.commitUrl ? 'Commit ↗' : 'View ↗';
       actionWrap.appendChild(link);
     } else if (item.status === 'failed' && item.canRetry) {
       const retryBtn = document.createElement('button');
@@ -898,9 +906,61 @@ function renderHistory() {
 
     els.historyList.appendChild(card);
   }
+
+  if (filtered.length > visibleItems.length) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'history-more-btn';
+    moreBtn.textContent = `Show more (${numberFormatter.format(visibleItems.length)} of ${numberFormatter.format(filtered.length)})`;
+    moreBtn.addEventListener('click', () => {
+      visibleHistoryLimit += HISTORY_PAGE_SIZE;
+      renderHistory();
+    });
+    els.historyList.appendChild(moreBtn);
+  }
 }
 
-async function loadState() {
+async function runGithubHistorySync({ manual = false } = {}) {
+  if (manual && els.syncGithubBtn) {
+    els.syncGithubBtn.disabled = true;
+    els.syncGithubBtn.classList.add('is-loading');
+    els.syncGithubBtn.textContent = 'Syncing…';
+  }
+  try {
+    const syncRes = await sendBg(MESSAGE_TYPES.SYNC_HISTORY_FROM_GITHUB);
+    if (syncRes?.ok) {
+      chrome.storage.local.set({ [LAST_README_SYNC_KEY]: Date.now() }).catch(() => {});
+      if (syncRes.added > 0 || manual) {
+        await loadState({ skipAutoSync: true });
+      }
+    }
+  } finally {
+    if (manual && els.syncGithubBtn?.isConnected) {
+      els.syncGithubBtn.disabled = false;
+      els.syncGithubBtn.classList.remove('is-loading');
+      els.syncGithubBtn.textContent = 'Sync';
+    }
+  }
+}
+
+async function maybeAutoSyncFromGithub(totalSolved) {
+  if (hasAutoSyncedThisOpen) return;
+  hasAutoSyncedThisOpen = true;
+  try {
+    const stored = await chrome.storage.local.get(LAST_README_SYNC_KEY);
+    const lastSyncAt = Number(stored?.[LAST_README_SYNC_KEY] || 0);
+    // Always sync once if local count looks capped at the old 100 limit or TTL elapsed.
+    const shouldSync =
+      totalSolved === 100 || !lastSyncAt || Date.now() - lastSyncAt > AUTO_README_SYNC_TTL_MS;
+    if (shouldSync) {
+      await runGithubHistorySync({ manual: false });
+    }
+  } catch {
+    // Non-fatal in isolated environments
+  }
+}
+
+async function loadState({ skipAutoSync = false } = {}) {
   const res = await sendBg(MESSAGE_TYPES.GET_STATE);
   if (!res.ok) return;
 
@@ -947,6 +1007,10 @@ async function loadState() {
   renderHeatmap();
   renderReviewQueue();
   renderHistory();
+
+  if (!skipAutoSync) {
+    maybeAutoSyncFromGithub(total);
+  }
 }
 
 // Heatmap hover readout
@@ -965,6 +1029,7 @@ els.heatmapGrid.addEventListener('mouseleave', () => {
 els.openSettingsBtn.addEventListener('click', openSetupPage);
 els.footerSettingsBtn.addEventListener('click', openSetupPage);
 els.startSetupBtn.addEventListener('click', openSetupPage);
+els.syncGithubBtn?.addEventListener('click', () => runGithubHistorySync({ manual: true }));
 els.changeRepoBtn.addEventListener('click', openSetupPage);
 
 // Quick toggles
@@ -979,6 +1044,7 @@ els.quickFloatingBtn.addEventListener('change', async () => {
 // History quick search
 els.historySearch?.addEventListener('input', () => {
   searchQuery = els.historySearch.value || '';
+  visibleHistoryLimit = HISTORY_PAGE_SIZE;
   renderHistory();
 });
 
@@ -988,6 +1054,7 @@ els.platformFilterBar.addEventListener('click', (e) => {
   if (!chip) return;
   const nextFilter = chip.getAttribute('data-filter') || 'all';
   activeFilter = nextFilter;
+  visibleHistoryLimit = HISTORY_PAGE_SIZE;
 
   for (const el of els.platformFilterBar.querySelectorAll('.filter-chip')) {
     const isActive = el === chip;

@@ -116,6 +116,11 @@
 
   function detectTufLanguage(editorLang) {
     try {
+      const ariaBtn = document.querySelector('button[aria-label="Programming language"]');
+      if (ariaBtn) {
+        const text = (ariaBtn.textContent || '').trim();
+        if (text && text.length < 30) return text;
+      }
       const controls = document.querySelectorAll(
         'select, button[role="combobox"], [data-testid*="lang"], [class*="language"] button, [class*="lang"] button, button'
       );
@@ -294,7 +299,7 @@
     }
   });
 
-  utils.hookNetwork(({ url, method, requestBody, responseJson }) => {
+  utils.hookNetwork(({ url, method, requestBody, responseJson, status }) => {
     if (!url || !responseJson) return;
     const slug = getSlug();
     if (!slug) return;
@@ -317,7 +322,7 @@
 
     const looksLikeRunOnly =
       !explicitSubmit &&
-      (/\/(run|compile|test-?case|custom-?input|dry-?run)\b/i.test(url) ||
+      (/\/(run|compile|execute|test-?case|custom-?input|dry-?run)/i.test(url) ||
         String(reqData.mode || reqData.type || reqData.action || '').toLowerCase() === 'run');
 
     if (looksLikeRunOnly) return;
@@ -330,6 +335,27 @@
         (hasCode && recentSubmitIntent));
 
     if (isSubmitPost) {
+      const respErrorMsg = String(responseJson.message || responseJson.error || responseJson.data?.message || '');
+      const isHttpError = typeof status === 'number' && (status < 200 || status >= 300);
+      const isRejected =
+        isHttpError ||
+        responseJson.success === false ||
+        responseJson.ok === false ||
+        /too frequently|rate limit|please wait|try again|throttl/i.test(respErrorMsg);
+
+      if (isRejected) {
+        utils.debug('takeuforward', 'submit rejected/throttled', { status, url, respErrorMsg });
+        lastSubmitIntentAt = 0;
+        window.postMessage(
+          {
+            source: PAGE_SOURCE,
+            type: 'SUBMISSION_FAILED',
+            payload: { status, message: respErrorMsg },
+          },
+          '*'
+        );
+        return;
+      }
       const respData = responseJson.data || responseJson.result || responseJson;
       const subId = String(
         respData?.submissionId ||
@@ -361,6 +387,7 @@
       if (subId) {
         pendingSubmissions.set(subId, record);
       }
+      utils.debug('takeuforward', 'submit captured', { subId, slug: record.problemSlug, lang: record.language });
 
       window.postMessage(
         {
@@ -382,6 +409,7 @@
     }
 
     // Async polling response after a Submit
+    if (typeof status === 'number' && (status < 200 || status >= 300)) return;
     const isPollUrl = /submission|status|result|verdict|judge|check/i.test(url);
     const hasRecentSubmit =
       recentSubmitIntent ||

@@ -10,8 +10,6 @@
   if (!window.CodeSyncWidget) return;
 
   const handledIds = new Set();
-  let lastSubmitIntentAt = 0;
-  let lastDomSyncAt = 0;
 
   function getProblemSlug() {
     const match = /\/problems\/([^/?#]+)/i.exec(window.location.pathname || '');
@@ -35,12 +33,17 @@
         .join(' ');
 
     // Difficulty badge (School, Basic, Easy, Medium, Hard)
+    // Live GFG renders "Difficulty: BasicAccuracy: 54.83%..." without whitespace after the value.
     const headerText =
       document.querySelector('[class*="problems_header_description"]')?.innerText ||
       document.querySelector('[class*="problems_header"]')?.innerText ||
       '';
-    const diffMatch = /\b(School|Basic|Easy|Medium|Hard)\b/i.exec(headerText);
-    const difficulty = diffMatch ? diffMatch[1] : 'Unrated';
+    const diffMatch =
+      /Difficulty:\s*(School|Basic|Easy|Medium|Hard)/i.exec(headerText) ||
+      /\b(School|Basic|Easy|Medium|Hard)\b/i.exec(headerText);
+    const difficulty = diffMatch
+      ? diffMatch[1].charAt(0).toUpperCase() + diffMatch[1].slice(1).toLowerCase()
+      : 'Unrated';
 
     const descEl = document.querySelector('[class*="problems_problem_content"]');
     const descriptionHtml = descEl ? descEl.innerHTML : '';
@@ -119,11 +122,24 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_STARTED') {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
+      } else if (msg.type === 'SUBMISSION_FAILED') {
+        domWatcher.disarm();
       } else if (msg.type === 'SUBMISSION_ACCEPTED') {
+        domWatcher.disarm();
         syncGfgSubmission(msg.payload, false);
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: '[class*="problems_content_pane"], [class*="output"], [class*="result"], h1, h2, h3, h4, span, div, p',
+    isAcceptedText: (txt) => /problem solved successfully/i.test(txt),
+    onAccepted: () => {
+      syncGfgSubmission(
+        { submissionId: `gfg_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
+        false
+      );
     },
   });
 
@@ -137,31 +153,10 @@
       const txt = (btn.textContent || '').trim().toLowerCase();
       if (txt === 'submit' || txt.includes('submit')) {
         if (!txt.includes('compile')) {
-          lastSubmitIntentAt = Date.now();
-          widget.setWaiting(true);
+          domWatcher.arm();
         }
       }
     },
     true
   );
-
-  // DOM fallback observer for "Problem Solved Successfully"
-  const domObserver = new MutationObserver(() => {
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastDomSyncAt < 8_000) return;
-
-    const resultText =
-      document.querySelector('[class*="problems_content_pane"], [class*="output"], [class*="result"]')
-        ?.innerText || '';
-    if (/problem solved successfully/i.test(resultText)) {
-      lastDomSyncAt = Date.now();
-      lastSubmitIntentAt = 0;
-      syncGfgSubmission({ submissionId: `gfg_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` }, false);
-    }
-  });
-
-  if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
 })();

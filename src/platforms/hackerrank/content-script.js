@@ -11,8 +11,6 @@
 
   const metadataCache = new Map();
   const handledIds = new Set();
-  let lastSubmitIntentAt = 0;
-  let lastDomSyncAt = 0;
 
   function parseChallengeFromPath(pathname) {
     const p = pathname || window.location.pathname || '';
@@ -74,7 +72,9 @@
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
         .join(' ');
 
-    const diffEl = document.querySelector('.difficulty-block p, [class*="difficulty"]');
+    const diffEl = document.querySelector(
+      '.difficulty-block .pull-right, .difficulty-block p, .difficulty-block, [class*="difficulty"]'
+    );
     const diffMatch = /\b(Easy|Medium|Hard|Advanced|Expert)\b/i.exec(diffEl?.textContent || '');
     const descEl = document.querySelector('.challenge-body-html');
 
@@ -145,13 +145,24 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_STARTED') {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
       } else if (msg.type === 'SUBMISSION_ACCEPTED') {
+        domWatcher.disarm();
         syncHrSubmission(msg.payload, false);
       } else if (msg.type === 'SUBMISSION_FAILED') {
-        widget.setWaiting(false);
+        domWatcher.disarm();
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: '.congrats-heading, [class*="congrats"], h1, h2, h3, h4, span, div',
+    isAcceptedText: (txt) => /congratulations|passed all test cases/i.test(txt),
+    onAccepted: () => {
+      syncHrSubmission(
+        { submissionId: `hr_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
+        false
+      );
     },
   });
 
@@ -164,28 +175,9 @@
       if (!btn) return;
       const txt = (btn.textContent || '').trim().toLowerCase();
       if (txt.includes('submit code') || btn.classList.contains('hr-monaco-submit')) {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
       }
     },
     true
   );
-
-  // DOM fallback for Congratulations / Accepted verdict banner
-  const domObserver = new MutationObserver(() => {
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastDomSyncAt < 8_000) return;
-
-    const congrats = document.querySelector('.congrats-heading, [class*="congrats"]');
-    if (congrats && /congratulations|passed all test cases/i.test(congrats.textContent || '')) {
-      lastDomSyncAt = Date.now();
-      lastSubmitIntentAt = 0;
-      syncHrSubmission({ submissionId: `hr_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` }, false);
-    }
-  });
-
-  if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
 })();

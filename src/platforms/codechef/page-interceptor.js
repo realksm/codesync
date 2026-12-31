@@ -24,6 +24,42 @@
     return '';
   }
 
+  const CODECHEF_LANG_MAP = {
+    4: 'Python',
+    10: 'Java',
+    11: 'C',
+    17: 'Ruby',
+    27: 'C#',
+    29: 'PHP',
+    41: 'C++',
+    44: 'C++',
+    47: 'Kotlin',
+    54: 'C++',
+    56: 'JavaScript',
+    62: 'Java',
+    63: 'C++',
+    85: 'Swift',
+    93: 'Rust',
+    114: 'Go',
+    115: 'C++',
+    116: 'Python3',
+    117: 'PyPy3',
+  };
+
+  function resolveCcLanguage(rawLang, editorLang) {
+    if (typeof rawLang === 'number' && CODECHEF_LANG_MAP[rawLang]) {
+      return CODECHEF_LANG_MAP[rawLang];
+    }
+    if (typeof rawLang === 'string') {
+      const trimmed = rawLang.trim();
+      if (/^\d+$/.test(trimmed)) {
+        return CODECHEF_LANG_MAP[Number(trimmed)] || detectCcLanguage(editorLang) || '';
+      }
+      if (trimmed) return trimmed;
+    }
+    return detectCcLanguage(editorLang) || '';
+  }
+
   function detectCcLanguage(editorLang) {
     const selectors = [
       '[class*="language-select"] [class*="singleValue"]',
@@ -50,7 +86,7 @@
     return false;
   }
 
-  utils.hookNetwork(({ url, method, requestBody, responseJson }) => {
+  utils.hookNetwork(({ url, method, requestBody, responseJson, status }) => {
     if (!url || !responseJson) return;
 
     // 1. Capture submit POST
@@ -60,6 +96,10 @@
       !/run/i.test(url);
 
     if (isSubmitPost) {
+      if (typeof status === 'number' && (status < 200 || status >= 300)) {
+        window.postMessage({ source: PAGE_SOURCE, type: 'SUBMISSION_FAILED', payload: { status } }, '*');
+        return;
+      }
       const reqObj = utils.parseBodySafe(requestBody) || {};
       const subId = String(
         responseJson.upid || responseJson.submission_id || responseJson.id || responseJson.solution_id || ''
@@ -69,11 +109,12 @@
         submissionId: subId,
         problemCode: (reqObj.problemCode || reqObj.problem_code || parseCodeChefProblem()).toUpperCase(),
         code: reqObj.sourceCode || reqObj.source_code || reqObj.code || editor.code || '',
-        language: reqObj.language || reqObj.language_id || detectCcLanguage(editor.language) || '',
+        language: resolveCcLanguage(reqObj.language || reqObj.language_id, editor.language),
         submittedAt: Date.now(),
       };
       lastSubmitPayload = record;
       if (subId) pendingSubmissions.set(subId, record);
+      utils.debug('codechef', 'submit captured', { subId, problemCode: record.problemCode, lang: record.language });
 
       window.postMessage(
         {
@@ -110,7 +151,9 @@
             submissionId: subId,
             problemCode: pending?.problemCode || parseCodeChefProblem(),
             code: pending?.code || responseJson.code || editor.code || '',
-            language: pending?.language || responseJson.language || detectCcLanguage(editor.language) || '',
+            language:
+              pending?.language ||
+              resolveCcLanguage(responseJson.language || responseJson.language_id, editor.language),
             runtime: responseJson.time ? `${responseJson.time} s` : '',
             memory: responseJson.memory ? `${responseJson.memory} MB` : '',
             status: 'Accepted',

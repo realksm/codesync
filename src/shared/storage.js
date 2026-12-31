@@ -58,6 +58,69 @@ export async function recordHistory(entry, storageArea = chrome.storage.local) {
   return next;
 }
 
+function getNormalizedProblemKey(item) {
+  const platform = String(item?.platform || 'LeetCode').trim().toLowerCase();
+  const ident = String(item?.problemSlug || item?.problemTitle || item?.problemId || '')
+    .trim()
+    .toLowerCase();
+  return ident ? `${platform}::${ident}` : '';
+}
+
+function getNormalizedFolderKey(item) {
+  const folder = String(item?.folderPath || '').trim();
+  if (folder) return folder.toLowerCase();
+  const sol = String(item?.solutionPath || '').trim();
+  const idx = sol.lastIndexOf('/');
+  return idx > 0 ? sol.slice(0, idx).toLowerCase() : '';
+}
+
+/**
+ * Appends historical entries restored from GitHub (e.g., root README.md)
+ * without overwriting richer local entries that already exist in storage.
+ *
+ * @param {Array<object>} entries
+ * @param {object} [storageArea]
+ */
+export async function mergeHistoryEntries(entries, storageArea = chrome.storage.local) {
+  const history = await getHistory(storageArea);
+  const incoming = Array.isArray(entries) ? entries : [];
+  if (incoming.length === 0) {
+    return { history, added: 0 };
+  }
+
+  const existingFolders = new Set();
+  const existingKeys = new Set();
+
+  for (const item of history) {
+    if (!item || item.status !== 'synced') continue;
+    const fk = getNormalizedFolderKey(item);
+    const pk = getNormalizedProblemKey(item);
+    if (fk) existingFolders.add(fk);
+    if (pk) existingKeys.add(pk);
+  }
+
+  const toAppend = [];
+  for (const entry of incoming) {
+    if (!entry || entry.status !== 'synced') continue;
+    const fk = getNormalizedFolderKey(entry);
+    const pk = getNormalizedProblemKey(entry);
+    if ((fk && existingFolders.has(fk)) || (pk && existingKeys.has(pk))) {
+      continue;
+    }
+    if (fk) existingFolders.add(fk);
+    if (pk) existingKeys.add(pk);
+    toAppend.push(entry);
+  }
+
+  if (toAppend.length === 0) {
+    return { history, added: 0 };
+  }
+
+  const next = [...history, ...toAppend].slice(0, MAX_HISTORY_ITEMS);
+  await storageArea.set({ [STORAGE_KEYS.HISTORY]: next });
+  return { history: next, added: toAppend.length };
+}
+
 /**
  * Clears all sync history entries.
  *
@@ -113,7 +176,9 @@ export function computeStats(history) {
   for (const item of history) {
     if (item.status !== 'synced') continue;
     totalPushes += 1;
-    const key = `${item.platform || 'LeetCode'}:${item.problemSlug || item.problemTitle}`;
+    const key =
+      getNormalizedProblemKey(item) ||
+      `${String(item.platform || 'LeetCode').toLowerCase()}::${String(item.problemSlug || item.problemTitle || '').toLowerCase()}`;
     if (!uniqueProblems.has(key)) {
       uniqueProblems.set(key, item.difficulty || 'Unrated');
     }
@@ -126,9 +191,9 @@ export function computeStats(history) {
 
   for (const diff of uniqueProblems.values()) {
     const d = String(diff).toLowerCase();
-    if (d === 'easy') easy += 1;
-    else if (d === 'medium') medium += 1;
-    else if (d === 'hard') hard += 1;
+    if (d === 'easy' || d === 'school' || d === 'basic') easy += 1;
+    else if (d === 'medium' || d === 'moderate') medium += 1;
+    else if (d === 'hard' || d === 'ninja') hard += 1;
     else other += 1;
   }
 

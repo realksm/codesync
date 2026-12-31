@@ -27,12 +27,19 @@
     const selectors = [
       '.select-language .css-1uccc91-singleValue',
       '[class*="select-language"] [class*="singleValue"]',
+      '.custom-select.select-language [class*="singleValue"]',
+      '#select-language-input',
       'select.language-select',
       'button[data-analytics="LanguageSelector"]',
     ];
     for (const sel of selectors) {
       const el = document.querySelector(sel);
-      const val = el?.tagName === 'SELECT' ? el.options?.[el.selectedIndex]?.text : el?.textContent;
+      const val =
+        el?.tagName === 'SELECT'
+          ? el.options?.[el.selectedIndex]?.text
+          : el?.tagName === 'INPUT'
+            ? el.value || el.getAttribute('placeholder') || el.closest('.select-language')?.textContent
+            : el?.textContent;
       if (val && val.trim().length > 0 && val.trim().length < 30) {
         return val.trim();
       }
@@ -40,7 +47,7 @@
     return editorLang || '';
   }
 
-  utils.hookNetwork(({ url, method, requestBody, responseJson }) => {
+  utils.hookNetwork(({ url, method, requestBody, responseJson, status }) => {
     if (!url || !responseJson) return;
 
     // 1. Capture Submit POST (ignore compile_tests / run)
@@ -48,6 +55,10 @@
       url
     );
     if (method === 'POST' && submitMatch) {
+      if (typeof status === 'number' && (status < 200 || status >= 300)) {
+        window.postMessage({ source: PAGE_SOURCE, type: 'SUBMISSION_FAILED', payload: { status } }, '*');
+        return;
+      }
       const reqObj = utils.parseBodySafe(requestBody) || {};
       const model = responseJson.model || responseJson;
       const subId = String(model?.id || '');
@@ -62,6 +73,7 @@
         submittedAt: Date.now(),
       };
       if (subId) pendingSubmissions.set(subId, record);
+      utils.debug('hackerrank', 'submit captured', { subId, slug: record.problemSlug, lang: record.language });
 
       window.postMessage(
         {

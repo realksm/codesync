@@ -41,7 +41,6 @@
   ]);
 
   const handledIds = new Set();
-  let lastSubmitIntentAt = 0;
   let lastAutoSyncAt = 0;
 
   function hasCodeEditor() {
@@ -59,10 +58,10 @@
       return directMatch[1].toLowerCase();
     }
 
-    const isTufPlusRoute =
+    const isTufProblemRoute =
       window.location.hostname.toLowerCase().includes('tuf.plus') ||
-      /^\/plus\//i.test(pathname);
-    if (!isTufPlusRoute) return '';
+      /^\/(plus|practice)\//i.test(pathname);
+    if (!isTufProblemRoute) return '';
 
     const segments = pathname
       .split('/')
@@ -82,6 +81,7 @@
     const slug = getProblemSlug();
     if (!slug) return false;
     if (/\/problems\/[^/?#]+/i.test(pathname)) return true;
+    if (/^\/practice\/[^/]+\/[^/?#]+/i.test(pathname)) return true;
     return hasCodeEditor();
   }
 
@@ -96,10 +96,12 @@
   function extractProblemMetadata() {
     const slug = getProblemSlug();
     const heading = document.querySelector(
-      '[data-testid*="problem-title"], [class*="problem-title"], [class*="problemTitle"], main h1, h1'
+      'h1[class*="ProblemPanel"][class*="title"], [data-testid*="problem-title"], [class*="problem-title"], [class*="problemTitle"], main h1, h1'
     );
     const rawHeading = (heading?.textContent || '').replace(/\s+/g, ' ').trim();
-    const cleanedHeading = rawHeading.replace(/^\d+\.\s*/, '').trim();
+    const idPrefixMatch = /^(\d+)\.\s*(.+)$/.exec(rawHeading);
+    const problemId = idPrefixMatch ? idPrefixMatch[1] : '';
+    const cleanedHeading = (idPrefixMatch ? idPrefixMatch[2] : rawHeading).trim();
     const problemTitle =
       (cleanedHeading && cleanedHeading.length < 140 ? cleanedHeading : '') ||
       slug
@@ -132,12 +134,12 @@
     );
 
     const descEl = document.querySelector(
-      '[class*="problem-description"], [class*="problemDescription"], [class*="problem-statement"], [data-testid*="description"], article, .prose'
+      '[class*="ProblemTabset"] main, [class*="problem-description"], [class*="problemDescription"], [class*="problem-statement"], [data-testid*="description"], article, .prose'
     );
     const descriptionHtml = descEl ? descEl.innerHTML : '';
 
     return {
-      problemId: '',
+      problemId,
       problemTitle,
       problemSlug: slug,
       problemUrl: getCanonicalProblemUrl(),
@@ -204,11 +206,26 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_STARTED') {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
+      } else if (msg.type === 'SUBMISSION_FAILED') {
+        domWatcher.disarm();
       } else if (msg.type === 'SUBMISSION_ACCEPTED') {
+        domWatcher.disarm();
         syncTakeUForwardSubmission(msg.payload, false);
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: 'h1, h2, h3, h4, span, div, p',
+    isAcceptedText: (txt, el) =>
+      el.children.length === 0 &&
+      /^(Accepted!?|All test cases passed!?|Solved successfully!?)$/i.test(txt),
+    onAccepted: () => {
+      syncTakeUForwardSubmission(
+        { submissionId: `tuf_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
+        false
+      );
     },
   });
 
@@ -220,46 +237,30 @@
       const btn = target?.closest('button');
       if (!btn) return;
       const txt = (btn.textContent || '').trim().toLowerCase();
-      if (txt === 'submit' || (txt.includes('submit') && !txt.includes('run') && !txt.includes('custom'))) {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+      const aria = (btn.getAttribute('aria-label') || '').trim().toLowerCase();
+      if (
+        aria === 'submit code' ||
+        txt === 'submit' ||
+        (txt.includes('submit') && !txt.includes('run') && !txt.includes('custom'))
+      ) {
+        domWatcher.arm();
         window.postMessage({ source: CONTENT_SOURCE, type: 'SUBMIT_INTENT' }, '*');
       }
     },
     true
   );
 
-  // DOM observer: re-render dock when Monaco mounts lazily, and catch Accepted banners as fallback
+  // Re-render dock when Monaco mounts lazily
   let lastEditorPresent = hasCodeEditor();
-  const domObserver = new MutationObserver(() => {
+  const editorMountObserver = new MutationObserver(() => {
     const editorPresent = hasCodeEditor();
     if (editorPresent !== lastEditorPresent) {
       lastEditorPresent = editorPresent;
       widget.renderDock();
     }
-
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastAutoSyncAt < 8_000) return;
-
-    const candidates = document.querySelectorAll('h1, h2, h3, h4, span, div, p');
-    for (const el of candidates) {
-      if (el.children.length > 0) continue;
-      const txt = (el.textContent || '').trim();
-      if (
-        /^(Accepted!?|All test cases passed!?|Solved successfully!?)$/i.test(txt)
-      ) {
-        lastSubmitIntentAt = 0;
-        syncTakeUForwardSubmission(
-          { submissionId: `tuf_dom_${getProblemSlug()}_${Math.floor(Date.now() / 10000)}` },
-          false
-        );
-        break;
-      }
-    }
   });
 
   if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    editorMountObserver.observe(document.body, { childList: true, subtree: true });
   }
 })();

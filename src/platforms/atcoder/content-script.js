@@ -67,7 +67,8 @@
     return (
       Boolean(parseTaskUrlInfo()) ||
       Boolean(parseSubmissionDetailUrl()) ||
-      isContestSubmitPage()
+      isContestSubmitPage() ||
+      (isMySubmissionsPage() && Boolean(readPendingSubmission()))
     );
   }
 
@@ -233,9 +234,23 @@
 
   function isAcceptedBadge(container) {
     if (!container) return false;
-    const badges = container.querySelectorAll('span.label-success');
+    const badges = container.querySelectorAll(
+      'span.label-success, span[data-original-title="Accepted"], span[title="Accepted"]'
+    );
     for (const badge of badges) {
       if (/^AC$/i.test((badge.textContent || '').trim())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isFinalNonAcceptedBadge(container) {
+    if (!container) return false;
+    const badges = container.querySelectorAll('span.label-warning, span.label-danger');
+    for (const badge of badges) {
+      const txt = (badge.textContent || '').trim();
+      if (/^(WA|TLE|MLE|RE|CE|OLE|QLE|IE)$/i.test(txt)) {
         return true;
       }
     }
@@ -273,17 +288,33 @@
   }
 
   async function processSubmissionsTableRow(row) {
-    const detailLink = row.querySelector('a[href*="/submissions/"]');
-    const subMatch = detailLink
-      ? /\/contests\/([^/?#]+)\/submissions\/(\d+)/i.exec(detailLink.getAttribute('href') || '')
-      : null;
+    let subMatch = null;
+    const explicitDetail = row.querySelector('a.submission-details-link');
+    if (explicitDetail) {
+      subMatch = /\/contests\/([^/?#]+)\/submissions\/(\d+)/i.exec(
+        explicitDetail.getAttribute('href') || ''
+      );
+    }
+    if (!subMatch) {
+      const links = row.querySelectorAll('a[href*="/submissions/"]');
+      for (const link of links) {
+        const m = /\/contests\/([^/?#]+)\/submissions\/(\d+)/i.exec(
+          link.getAttribute('href') || ''
+        );
+        if (m) {
+          subMatch = m;
+          break;
+        }
+      }
+    }
     if (!subMatch) return;
 
     const contestId = subMatch[1];
     const submissionId = subMatch[2];
     if (handledSubmissionIds.has(submissionId)) return;
 
-    if (!isAcceptedBadge(row)) return;
+    const pending = readPendingSubmission();
+    if (!pending) return;
 
     const taskLink = row.querySelector('a[href*="/tasks/"]');
     const parsedTask = taskLink
@@ -291,15 +322,24 @@
       : null;
     if (!parsedTask) return;
 
-    const pending = readPendingSubmission();
-    if (!pending) return;
-
     const matchesTask =
       !pending.taskId || pending.taskId.toLowerCase() === parsedTask.taskId.toLowerCase();
     const matchesContest =
       !pending.contestId ||
       pending.contestId.toLowerCase() === parsedTask.contestId.toLowerCase();
     if (!matchesTask || !matchesContest) return;
+
+    if (!isAcceptedBadge(row)) {
+      if (isFinalNonAcceptedBadge(row)) {
+        try {
+          window.sessionStorage.removeItem(PENDING_KEY);
+        } catch {
+          // ignore
+        }
+        widget.setWaiting(false);
+      }
+      return;
+    }
 
     handledSubmissionIds.add(submissionId);
     try {
@@ -311,7 +351,7 @@
     const cells = Array.from(row.querySelectorAll('td'));
     const language = (cells[3]?.textContent || pending.language || '').trim();
     const runtimeCell = cells.find((td) => /^\d+\s*ms$/i.test((td.textContent || '').trim()));
-    const memoryCell = cells.find((td) => /^\d+\s*KB$/i.test((td.textContent || '').trim()));
+    const memoryCell = cells.find((td) => /^\d+\s*Ki?B$/i.test((td.textContent || '').trim()));
     const runtime = (runtimeCell?.textContent || '').replace(/\s+/g, ' ').trim();
     const memory = (memoryCell?.textContent || '').replace(/\s+/g, ' ').trim();
 
@@ -481,6 +521,8 @@
     });
   }
 
+  let scanSubmissionsTable = null;
+
   const widget = window.CodeSyncWidget.create({
     platform: 'AtCoder',
     pageSource: PAGE_SOURCE,
@@ -488,6 +530,11 @@
     isProblemPage,
     getProblemSlug,
     onManualPush: handleManualPush,
+    onPageMessage: (msg) => {
+      if (msg.type === 'ATCODER_STATUS_POLL' && typeof scanSubmissionsTable === 'function') {
+        window.setTimeout(scanSubmissionsTable, 120);
+      }
+    },
   });
 
   // Cache metadata when visiting a task page
@@ -495,7 +542,7 @@
 
   // Watch submissions table on /contests/<contest>/submissions/me for live AC verdicts
   if (isMySubmissionsPage()) {
-    const scanTable = () => {
+    scanSubmissionsTable = () => {
       const rows = document.querySelectorAll('table.table tbody tr, table tbody tr');
       for (const row of Array.from(rows).slice(0, 5)) {
         processSubmissionsTableRow(row);
@@ -506,17 +553,28 @@
       widget.setWaiting(true);
     }
 
-    scanTable();
-    const tableTarget = document.querySelector('table.table, table') || document.body;
-    if (tableTarget) {
-      const observer = new MutationObserver(scanTable);
-      observer.observe(tableTarget, {
+    scanSubmissionsTable();
+    const observeRoot = document.body || document.querySelector('table.table, table');
+    if (observeRoot) {
+      const observer = new MutationObserver(scanSubmissionsTable);
+      observer.observe(observeRoot, {
         childList: true,
         subtree: true,
         characterData: true,
         attributes: true,
       });
     }
+
+    // Backup poll in case AtCoder replaces table rows before MutationObserver attaches
+    let pollTicks = 0;
+    const pollTimer = window.setInterval(() => {
+      pollTicks += 1;
+      if (!readPendingSubmission() || pollTicks > 60) {
+        window.clearInterval(pollTimer);
+        return;
+      }
+      scanSubmissionsTable();
+    }, 1500);
   } else if (parseSubmissionDetailUrl()) {
     if (readPendingSubmission()) {
       widget.setWaiting(true);

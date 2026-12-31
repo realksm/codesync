@@ -29,6 +29,8 @@
     return editorLang || '';
   }
 
+  let uploadedFileCode = '';
+
   function readCfSourceCode(base) {
     // 1. Submission view page has <pre id="program-source-text">
     const pre = document.getElementById('program-source-text');
@@ -36,8 +38,34 @@
       return pre.textContent;
     }
     // 2. Active Ace / textarea editor
-    return base?.code || '';
+    if (base?.code && base.code.trim()) {
+      return base.code;
+    }
+    // 3. Uploaded source file text (if submitted via file chooser)
+    return uploadedFileCode || '';
   }
+
+  document.addEventListener(
+    'change',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== 'file') return;
+      const file = target.files && target.files[0];
+      if (!file || file.size > 512 * 1024) return;
+      try {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            uploadedFileCode = reader.result;
+          }
+        };
+        reader.readAsText(file);
+      } catch {
+        // ignore file read errors
+      }
+    },
+    true
+  );
 
   // Capture source code right when user submits the Codeforces form (before navigation)
   document.addEventListener(
@@ -49,7 +77,8 @@
       const isSubmitForm =
         form.classList.contains('submit-form') ||
         form.classList.contains('submitForm') ||
-        /\/submit/i.test(form.action || window.location.pathname);
+        /\/submit/i.test(form.action || window.location.pathname) ||
+        Boolean(form.querySelector('select[name="programTypeId"]'));
 
       if (!isSubmitForm) return;
 
@@ -75,20 +104,21 @@
         }
       }
 
-      if (code && code.trim()) {
-        try {
-          window.sessionStorage.setItem(
-            'codesync_cf_pending',
-            JSON.stringify({
-              code,
-              language,
-              problemKey,
-              submittedAt: Date.now(),
-            })
-          );
-        } catch {
-          // ignore storage quota errors
-        }
+      // Store pending submit even when code is empty (e.g., file upload), so the status watcher
+      // can still detect the live Accepted verdict and fetch source via fetchSubmissionSource().
+      try {
+        utils.debug('codeforces', 'form submit captured', { problemKey, language, codeLen: code.length });
+        window.sessionStorage.setItem(
+          'codesync_cf_pending',
+          JSON.stringify({
+            code,
+            language,
+            problemKey,
+            submittedAt: Date.now(),
+          })
+        );
+      } catch {
+        // ignore storage quota errors
       }
     },
     true

@@ -26,6 +26,7 @@ import {
   rebuildRootReadme,
   retryFailedSync,
   syncBatchSubmissions,
+  syncHistoryFromGithub,
   syncSubmission,
   updateSubmissionNote,
 } from './sync-engine.js';
@@ -1097,6 +1098,13 @@ async function handleMessage(message, sender) {
       return rebuildRootReadme();
     }
 
+    case MESSAGE_TYPES.SYNC_HISTORY_FROM_GITHUB: {
+      if (!isExtensionPageSender(sender)) {
+        return { ok: false, error: 'Unauthorized request origin.' };
+      }
+      return syncHistoryFromGithub();
+    }
+
     case MESSAGE_TYPES.CONTROL_BACKFILL: {
       if (!isExtensionPageSender(sender)) {
         return { ok: false, error: 'Unauthorized request origin.' };
@@ -1123,11 +1131,15 @@ async function handleMessage(message, sender) {
       const updates = { ...(payload || {}) };
       if (updates.clearToken) {
         updates.token = '';
+        updates.tokenWriteAccess = '';
         updates.setupComplete = false;
         delete updates.clearToken;
       } else if (updates.token === undefined || updates.token === '') {
         // Preserve existing token if caller didn't supply a new one
         delete updates.token;
+      } else if (updates.tokenWriteAccess === undefined) {
+        // Reset cached write-access scope when replacing the token
+        updates.tokenWriteAccess = '';
       }
       const next = await saveConfig(updates);
       const { token, ...safeNext } = next;

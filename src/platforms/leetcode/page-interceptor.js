@@ -13,6 +13,16 @@
   const PAGE_SOURCE = 'codesync-page-interceptor';
   const CONTENT_SOURCE = 'codesync-content-script';
 
+  function debug(...args) {
+    try {
+      if (window.localStorage?.getItem('codesync_debug') === '1') {
+        console.log('[CodeSync:leetcode]', ...args);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   /** @type {Map<string, { typedCode: string, lang: string, questionId: string, problemSlug: string, submittedAt: number }>} */
   const pendingSubmissions = new Map();
   /** @type {Map<string, { typedCode: string, lang: string, questionId: string, submittedAt: number }>} */
@@ -123,6 +133,7 @@
     if (!payload.submissionId) return;
     if (dispatchedSubmissionIds.has(payload.submissionId)) return;
     dispatchedSubmissionIds.add(payload.submissionId);
+    debug('verdict dispatched', { isAccepted, submissionId: payload.submissionId, slug: payload.problemSlug, lang: payload.language });
 
     window.postMessage(
       {

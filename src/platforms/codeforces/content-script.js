@@ -232,10 +232,15 @@
       // ignore
     }
 
-    const cells = row.querySelectorAll('td');
-    const language = (cells[4]?.textContent || pending?.language || '').trim();
-    const runtime = (cells[6]?.textContent || '').replace(/\s+/g, ' ').trim();
-    const memory = (cells[7]?.textContent || '').replace(/\s+/g, ' ').trim();
+    const cells = Array.from(row.querySelectorAll('td'));
+    const probCellIdx = cells.findIndex((td) => td.querySelector('a[href*="/problem/"]'));
+    const langCell = probCellIdx >= 0 ? cells[probCellIdx + 1] : cells[4];
+    const runtimeCell = cells.find((td) => /\b\d+\s*ms\b/i.test((td.textContent || '').trim()));
+    const memoryCell = cells.find((td) => /\b\d+\s*KB\b/i.test((td.textContent || '').trim()));
+
+    const language = (langCell?.textContent || pending?.language || '').replace(/\s+/g, ' ').trim();
+    const runtime = (runtimeCell?.textContent || cells[6]?.textContent || '').replace(/\s+/g, ' ').trim();
+    const memory = (memoryCell?.textContent || cells[7]?.textContent || '').replace(/\s+/g, ' ').trim();
 
     const [meta, fetchedCode] = await Promise.all([
       resolveProblemMetadata(parsedProb.contestId, parsedProb.index, problemLink.href),

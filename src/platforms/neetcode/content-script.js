@@ -9,7 +9,6 @@
   const CONTENT_SOURCE = 'codesync-neetcode-content';
   if (!window.CodeSyncWidget) return;
 
-  let lastSubmitIntentAt = 0;
   let lastAutoSyncAt = 0;
 
   function getProblemSlug() {
@@ -33,13 +32,19 @@
 
     // Find difficulty pill near header
     let difficulty = 'Unrated';
-    const badges = document.querySelectorAll('span, div, p');
-    for (const el of badges) {
-      if (el.children.length > 0) continue;
-      const txt = (el.textContent || '').trim();
-      if (/^(Easy|Medium|Hard)$/.test(txt)) {
-        difficulty = txt;
-        break;
+    const directDiff = document.querySelector('.app-difficulty-badge');
+    const directDiffText = (directDiff?.textContent || '').trim();
+    if (/^(Easy|Medium|Hard)$/i.test(directDiffText)) {
+      difficulty = directDiffText.charAt(0).toUpperCase() + directDiffText.slice(1).toLowerCase();
+    } else {
+      const badges = document.querySelectorAll('span, div, p');
+      for (const el of badges) {
+        if (el.children.length > 0) continue;
+        const txt = (el.textContent || '').trim();
+        if (/^(Easy|Medium|Hard)$/.test(txt)) {
+          difficulty = txt;
+          break;
+        }
       }
     }
 
@@ -109,8 +114,20 @@
     },
     onPageMessage: (msg) => {
       if (msg.type === 'SUBMISSION_ACCEPTED') {
+        domWatcher.disarm();
         syncNeetCodeSubmission(msg.payload, false);
+      } else if (msg.type === 'SUBMISSION_FAILED') {
+        domWatcher.disarm();
       }
+    },
+  });
+
+  const domWatcher = widget.createDomVerdictWatcher({
+    selector: 'h1, h2, h3, h4, span, div',
+    isAcceptedText: (txt, el) =>
+      el.children.length === 0 && (txt === 'Accepted' || txt === 'Accepted!'),
+    onAccepted: () => {
+      syncNeetCodeSubmission({ submissionId: `nc_dom_${getProblemSlug()}_${Date.now()}` }, false);
     },
   });
 
@@ -123,33 +140,10 @@
       if (!btn) return;
       const txt = (btn.textContent || '').trim().toLowerCase();
       if (txt === 'submit' || (txt.includes('submit') && !txt.includes('run'))) {
-        lastSubmitIntentAt = Date.now();
-        widget.setWaiting(true);
+        domWatcher.arm();
         window.postMessage({ source: CONTENT_SOURCE, type: 'SUBMIT_INTENT' }, '*');
       }
     },
     true
   );
-
-  // DOM fallback observer for "Accepted" verdict appearing right after Submit click
-  const domObserver = new MutationObserver(() => {
-    if (!isProblemPage()) return;
-    if (Date.now() - lastSubmitIntentAt > 45_000) return;
-    if (Date.now() - lastAutoSyncAt < 8_000) return;
-
-    const candidates = document.querySelectorAll('h1, h2, h3, h4, span, div');
-    for (const el of candidates) {
-      if (el.children.length > 0) continue;
-      const txt = (el.textContent || '').trim();
-      if (txt === 'Accepted' || txt === 'Accepted!') {
-        lastSubmitIntentAt = 0;
-        syncNeetCodeSubmission({ submissionId: `nc_dom_${getProblemSlug()}_${Date.now()}` }, false);
-        break;
-      }
-    }
-  });
-
-  if (document.body) {
-    domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
 })();

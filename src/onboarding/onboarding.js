@@ -150,6 +150,7 @@ const els = {
   verifyTokenBtn: document.getElementById('verify-token-btn'),
 
   repoTabs: document.getElementById('repo-tabs'),
+  repoSectionDesc: document.getElementById('repo-section-desc'),
   repoAccessCallout: document.getElementById('repo-access-callout'),
   tabExisting: document.getElementById('tab-existing'),
   tabCreate: document.getElementById('tab-create'),
@@ -613,6 +614,11 @@ function renderRepoList() {
   els.repoSearchRow?.classList.toggle('hidden', isSingleScopedRepo);
   els.repoAutoNote?.classList.toggle('hidden', !isSingleScopedRepo);
   els.repoAccessCallout?.classList.toggle('hidden', state.writeAccess !== 'none');
+  if (els.repoSectionDesc) {
+    els.repoSectionDesc.textContent = hideCreateTab
+      ? 'Your fine-grained PAT is scoped to this repository. Configure your branch and folder structure below.'
+      : 'Select an existing repository or initialize a private one, then configure your folder structure.';
+  }
 
   const query = isSingleScopedRepo ? '' : els.repoSearch.value.trim().toLowerCase();
   const filtered = state.repos
@@ -721,7 +727,27 @@ async function selectRepository(repo, { preserveBranch = false } = {}) {
   }
 }
 
-async function loadRepositories({ preserveSavedBranch = false, probingMessage = '' } = {}) {
+async function loadRepositories({
+  preserveSavedBranch = false,
+  probingMessage = '',
+  forceDetectSoleRepo = false,
+} = {}) {
+  const isTypedNewToken = Boolean(els.tokenInput.value.trim());
+  const isFineGrained = state.tokenType === 'fine-grained';
+  const useCachedSoleRepo =
+    !forceDetectSoleRepo &&
+    !isTypedNewToken &&
+    isFineGrained &&
+    state.writeAccess === 'sole' &&
+    Boolean(state.selectedOwner && state.selectedRepo);
+
+  const shouldDetectSoleRepo =
+    !useCachedSoleRepo &&
+    (forceDetectSoleRepo ||
+      isTypedNewToken ||
+      !(preserveSavedBranch && state.selectedRepo) ||
+      (isFineGrained && state.writeAccess === 'unchecked'));
+
   setButtonLoading(els.refreshReposBtn, true, 'Loading…');
   setButtonLoading(els.refreshSingleRepoBtn, true, 'Loading…');
   if (probingMessage && els.repoList) {
@@ -730,8 +756,7 @@ async function loadRepositories({ preserveSavedBranch = false, probingMessage = 
 
   const res = await sendBg(MESSAGE_TYPES.LIST_REPOS, {
     ...getEffectiveTokenPayload(),
-    // Checking every repo is slow, so skip it when just reopening Settings with a saved repo.
-    detectSoleRepo: !(preserveSavedBranch && state.selectedRepo),
+    detectSoleRepo: shouldDetectSoleRepo,
   });
 
   setButtonLoading(els.refreshReposBtn, false, 'Refresh');
@@ -742,8 +767,45 @@ async function loadRepositories({ preserveSavedBranch = false, probingMessage = 
     return null;
   }
 
-  state.repos = res.repos || [];
+  const fetchedRepos = res.repos || [];
+
+  // Reopening Settings with a cached sole-repo fine-grained PAT: keep locked to the saved repo
+  // without re-probing every public repo, while still refreshing its metadata & branches.
+  if (useCachedSoleRepo) {
+    const matchedSaved = fetchedRepos.find(
+      (r) =>
+        r.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
+        r.name.toLowerCase() === state.selectedRepo.toLowerCase()
+    );
+    if (matchedSaved) {
+      state.repos = [matchedSaved];
+      state.writeAccess = 'sole';
+      els.repoSearch.value = '';
+      setFieldError(els.repoSearch, els.repoError, '');
+      switchRepoTab('existing');
+      await selectRepository(matchedSaved, { preserveBranch: preserveSavedBranch });
+      return { autoSelectedRepo: matchedSaved, writeAccess: 'sole' };
+    }
+    // Saved repo is no longer present (renamed/deleted) -> fall back to a fresh access check.
+    return loadRepositories({
+      preserveSavedBranch: false,
+      forceDetectSoleRepo: true,
+      probingMessage: 'Checking repository write access for your fine-grained PAT…',
+    });
+  }
+
+  state.repos = fetchedRepos;
   state.writeAccess = res.writeAccess || 'unchecked';
+
+  // Persist detected write-access scope for an already-saved fine-grained PAT so future Settings opens are instant.
+  if (
+    !isTypedNewToken &&
+    state.hasSavedToken &&
+    isFineGrained &&
+    (state.writeAccess === 'sole' || state.writeAccess === 'multiple')
+  ) {
+    sendBg(MESSAGE_TYPES.SAVE_CONFIG, { tokenWriteAccess: state.writeAccess }).catch(() => {});
+  }
 
   // If the token can write to a single repository (public or private), auto-select it immediately.
   if (state.repos.length === 1) {
@@ -895,6 +957,9 @@ async function handleCreateRepo() {
   }
 
   state.repos = [res.repo, ...state.repos];
+  if (state.writeAccess === 'sole') {
+    state.writeAccess = 'multiple';
+  }
   els.newRepoName.value = '';
   els.newRepoDesc.value = '';
   switchRepoTab('existing');
@@ -944,6 +1009,10 @@ async function handleSaveConfig() {
 
   const res = await sendBg(MESSAGE_TYPES.SAVE_CONFIG, {
     ...(typedToken ? { token: typedToken } : {}),
+    tokenWriteAccess:
+      state.tokenType === 'fine-grained' && (state.writeAccess === 'sole' || state.writeAccess === 'multiple')
+        ? state.writeAccess
+        : '',
     username: state.username,
     avatarUrl: state.avatarUrl,
     owner: state.selectedOwner,
@@ -1327,6 +1396,10 @@ async function hydrateInitialState() {
   state.wizardStep = state.setupComplete ? 1 : cfg.hasToken ? (cfg.owner && cfg.repo ? 3 : 2) : 1;
   state.hasSavedToken = Boolean(cfg.hasToken);
   state.tokenType = cfg.tokenType || '';
+  state.writeAccess =
+    cfg.tokenType === 'fine-grained' && (cfg.tokenWriteAccess === 'sole' || cfg.tokenWriteAccess === 'multiple')
+      ? cfg.tokenWriteAccess
+      : 'unchecked';
   state.editingToken = false;
   state.username = cfg.username || '';
   state.avatarUrl = cfg.avatarUrl || '';
@@ -1334,6 +1407,20 @@ async function hydrateInitialState() {
   state.selectedOwner = cfg.owner || '';
   state.selectedRepo = cfg.repo || '';
   state.branch = cfg.branch || 'main';
+  if (state.writeAccess === 'sole' && state.selectedOwner && state.selectedRepo) {
+    state.repos = [
+      {
+        owner: state.selectedOwner,
+        name: state.selectedRepo,
+        fullName: `${state.selectedOwner}/${state.selectedRepo}`,
+        defaultBranch: state.branch,
+        description: '',
+        private: false,
+      },
+    ];
+    switchRepoTab('existing');
+    renderRepoList();
+  }
   state.folderPreset = VALID_FOLDER_PRESETS.has(cfg.folderPreset) ? cfg.folderPreset : 'difficulty';
   state.folderTemplate = typeof cfg.folderTemplate === 'string' ? cfg.folderTemplate : '';
   state.disabledPlatforms = new Set(
@@ -1363,7 +1450,15 @@ async function hydrateInitialState() {
 
   const tasks = [pollBackfillStatus()];
   if (state.hasSavedToken) {
-    tasks.push(loadRepositories({ preserveSavedBranch: true }));
+    tasks.push(
+      loadRepositories({
+        preserveSavedBranch: true,
+        probingMessage:
+          state.tokenType === 'fine-grained' && state.writeAccess === 'unchecked'
+            ? 'Checking repository write access for your fine-grained PAT…'
+            : '',
+      })
+    );
   }
   await Promise.all(tasks);
 }
@@ -1386,8 +1481,26 @@ els.changeTokenBtn?.addEventListener('click', () => {
 });
 
 els.verifyTokenBtn.addEventListener('click', handleVerifyToken);
-els.refreshReposBtn.addEventListener('click', () => loadRepositories());
-els.refreshSingleRepoBtn?.addEventListener('click', () => loadRepositories());
+els.refreshReposBtn.addEventListener('click', () =>
+  loadRepositories({
+    preserveSavedBranch: Boolean(state.selectedRepo),
+    forceDetectSoleRepo: true,
+    probingMessage:
+      state.tokenType === 'fine-grained'
+        ? 'Checking repository write access for your fine-grained PAT…'
+        : 'Refreshing your repositories…',
+  })
+);
+els.refreshSingleRepoBtn?.addEventListener('click', () =>
+  loadRepositories({
+    preserveSavedBranch: Boolean(state.selectedRepo),
+    forceDetectSoleRepo: true,
+    probingMessage:
+      state.tokenType === 'fine-grained'
+        ? 'Checking repository write access for your fine-grained PAT…'
+        : 'Refreshing your repositories…',
+  })
+);
 els.createRepoBtn.addEventListener('click', handleCreateRepo);
 els.saveConfigBtn.addEventListener('click', handleSaveConfig);
 els.globalBannerSaveBtn?.addEventListener('click', handleSaveConfig);

@@ -44,6 +44,8 @@
     return editorLang || '';
   }
 
+  let uploadedFileCode = '';
+
   function readAtCoderSourceCode(base) {
     // 1. Submission detail page renders full code inside #submission-code
     const submissionPre = document.getElementById('submission-code');
@@ -65,8 +67,35 @@
       return textarea.value;
     }
 
+    // 4. Uploaded source file
+    if (uploadedFileCode && uploadedFileCode.trim()) {
+      return uploadedFileCode;
+    }
+
     return '';
   }
+
+  document.addEventListener(
+    'change',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== 'file') return;
+      const file = target.files && target.files[0];
+      if (!file || file.size > 512 * 1024) return;
+      try {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            uploadedFileCode = reader.result;
+          }
+        };
+        reader.readAsText(file);
+      } catch {
+        // ignore file read errors
+      }
+    },
+    true
+  );
 
   function parseContestAndTask(form) {
     const pathname = window.location.pathname || '';
@@ -76,7 +105,7 @@
     const contestId = contestMatch ? contestMatch[1] : '';
 
     let taskId = '';
-    const taskField = form?.querySelector(
+    const taskField = (form || document).querySelector(
       'input[name="data.TaskScreenName"], select[name="data.TaskScreenName"]'
     );
     if (taskField && taskField.value) {
@@ -90,7 +119,33 @@
     return { contestId, taskId };
   }
 
-  // Capture source code and language right when user submits the AtCoder form
+  function capturePendingSubmit(form) {
+    const base = utils.readEditorCode();
+    const code = readAtCoderSourceCode(base);
+    const language = detectAtCoderLanguage(base.language);
+    const { contestId, taskId } = parseContestAndTask(form);
+
+    // Always store pending state even if code is empty during capture phase (before AtCoder
+    // flushes editor text into textarea[name="sourceCode"] or on file upload); /submissions/me
+    // falls back to fetchSubmissionSource() automatically.
+    try {
+      utils.debug('atcoder', 'submit captured', { contestId, taskId, language, codeLen: code.length });
+      window.sessionStorage.setItem(
+        PENDING_KEY,
+        JSON.stringify({
+          code,
+          language,
+          contestId,
+          taskId,
+          submittedAt: Date.now(),
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  // Capture source code and language on form submit
   document.addEventListener(
     'submit',
     (event) => {
@@ -99,33 +154,41 @@
 
       const isSubmitForm =
         form.matches('form[action*="/submit"]') ||
-        /\/submit\/?(\?|$)/i.test(form.action || window.location.pathname || '');
+        form.classList.contains('form-code-submit') ||
+        /\/submit\/?(\?|$)/i.test(form.action || window.location.pathname || '') ||
+        Boolean(form.querySelector('select[name="data.LanguageId"]'));
       if (!isSubmitForm) return;
 
-      const base = utils.readEditorCode();
-      const code = readAtCoderSourceCode(base);
-      const language = detectAtCoderLanguage(base.language);
-      const { contestId, taskId } = parseContestAndTask(form);
-
-      if (code && code.trim()) {
-        try {
-          window.sessionStorage.setItem(
-            PENDING_KEY,
-            JSON.stringify({
-              code,
-              language,
-              contestId,
-              taskId,
-              submittedAt: Date.now(),
-            })
-          );
-        } catch {
-          // ignore storage quota errors
-        }
-      }
+      capturePendingSubmit(form);
     },
     true
   );
+
+  // Backup: capture #submit button click in case AtCoder submits via JS form.submit()
+  document.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const btn = target?.closest('#submit, button[type="submit"]');
+      if (!btn) return;
+      const form = btn.closest('form');
+      const isAtCoderSubmit =
+        btn.id === 'submit' ||
+        Boolean(form && (form.matches('form[action*="/submit"]') || form.querySelector('select[name="data.LanguageId"]')));
+      if (!isAtCoderSubmit) return;
+      capturePendingSubmit(form);
+    },
+    true
+  );
+
+  // Notify isolated script whenever AtCoder's live /submissions/me/status/json AJAX poll completes
+  utils.hookNetwork(({ url, status }) => {
+    if (!url || (typeof status === 'number' && (status < 200 || status >= 300))) return;
+    if (/\/submissions\/me\/status\/json/i.test(url)) {
+      utils.debug('atcoder', 'status poll response received', url);
+      window.postMessage({ source: PAGE_SOURCE, type: 'ATCODER_STATUS_POLL', payload: {} }, '*');
+    }
+  });
 
   utils.attachEditorBridge(PAGE_SOURCE, CONTENT_SOURCE, (base) => ({
     code: readAtCoderSourceCode(base),
