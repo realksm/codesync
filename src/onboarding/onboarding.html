@@ -5,12 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#060606" />
     <title>CodeSync Setup &amp; Settings</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-    />
     <link rel="stylesheet" href="../shared/ui.css" />
     <link rel="stylesheet" href="./onboarding.css" />
   </head>
@@ -118,47 +112,131 @@
             </div>
 
             <div class="field" id="token-input-group">
-              <label class="label" for="token-input">
-                <span>GitHub Personal Access Token (PAT)</span>
-              </label>
-              <div class="input-row">
-                <div class="input-wrap">
+              <div class="tabs auth-mode-tabs" id="auth-mode-tabs" role="tablist" aria-label="GitHub authentication method">
+                <button
+                  type="button"
+                  class="tab-btn active"
+                  id="tab-auth-pat"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="panel-auth-pat"
+                >
+                  Personal Access Token
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  id="tab-auth-device"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="panel-auth-device"
+                  tabindex="-1"
+                >
+                  GitHub Device Flow
+                </button>
+              </div>
+
+              <div id="panel-auth-pat" role="tabpanel" aria-labelledby="tab-auth-pat">
+                <label class="label" for="token-input">
+                  <span>GitHub Personal Access Token (PAT)</span>
+                </label>
+                <div class="input-row">
+                  <div class="input-wrap">
+                    <input
+                      id="token-input"
+                      name="githubToken"
+                      class="input input-mono"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="token-error"
+                      placeholder="github_pat_… or ghp_…"
+                    />
+                    <button
+                      type="button"
+                      id="toggle-token-btn"
+                      class="reveal-btn"
+                      aria-pressed="false"
+                      aria-label="Show token"
+                    >
+                      Show
+                    </button>
+                  </div>
+                  <button type="button" id="verify-token-btn" class="btn btn-primary">Verify Token</button>
+                </div>
+                <div id="token-error" class="field-error hidden" role="alert"></div>
+                <div class="token-links">
+                  <a
+                    href="https://github.com/settings/tokens/new?scopes=repo&description=CodeSync%20Chrome%20Extension"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Create Classic PAT (<code translate="no">repo</code>) ↗</a
+                  >
+                  <a
+                    href="https://github.com/settings/personal-access-tokens/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Create Fine-grained PAT (<code translate="no">Contents: Read &amp; Write</code>) ↗</a
+                  >
+                </div>
+              </div>
+
+              <div id="panel-auth-device" class="hidden" role="tabpanel" aria-labelledby="tab-auth-device">
+                <label class="label" for="device-client-id">
+                  <span>GitHub OAuth App Client ID</span>
+                </label>
+                <div class="input-row">
                   <input
-                    id="token-input"
-                    name="githubToken"
+                    id="device-client-id"
+                    name="githubOAuthClientId"
                     class="input input-mono"
-                    type="password"
+                    type="text"
                     autocomplete="off"
                     spellcheck="false"
-                    aria-describedby="token-error"
-                    placeholder="github_pat_… or ghp_…"
+                    aria-describedby="device-auth-error"
+                    placeholder="Ov23li…"
                   />
-                  <button
-                    type="button"
-                    id="toggle-token-btn"
-                    class="reveal-btn"
-                    aria-pressed="false"
-                    aria-label="Show token"
-                  >
-                    Show
+                  <button type="button" id="start-device-auth-btn" class="btn btn-primary">
+                    Sign in with GitHub
                   </button>
                 </div>
-                <button type="button" id="verify-token-btn" class="btn btn-primary">Verify Token</button>
-              </div>
-              <div id="token-error" class="field-error hidden" role="alert"></div>
-              <div class="token-links">
-                <a
-                  href="https://github.com/settings/tokens/new?scopes=repo&description=CodeSync%20Chrome%20Extension"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Create Classic PAT (<code translate="no">repo</code>) ↗</a
-                >
-                <a
-                  href="https://github.com/settings/personal-access-tokens/new"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Create Fine-grained PAT (<code translate="no">Contents: Read &amp; Write</code>) ↗</a
-                >
+                <div id="device-auth-error" class="field-error hidden" role="alert"></div>
+                <div class="token-links">
+                  <a
+                    href="https://github.com/settings/applications/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Create GitHub OAuth App (Enable Device Flow) ↗</a
+                  >
+                </div>
+
+                <div id="device-code-panel" class="device-code-panel hidden" aria-live="polite">
+                  <div class="device-code-row">
+                    <div>
+                      <div class="device-code-label">ONE-TIME VERIFICATION CODE</div>
+                      <div id="device-user-code" class="device-user-code" translate="no">----</div>
+                    </div>
+                    <div class="device-code-actions">
+                      <button type="button" id="copy-device-code-btn" class="btn btn-secondary btn-sm">
+                        Copy Code
+                      </button>
+                      <a
+                        id="open-device-uri-link"
+                        class="btn btn-primary btn-sm"
+                        href="https://github.com/login/device"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Open GitHub ↗</a
+                      >
+                      <button type="button" id="cancel-device-auth-btn" class="btn btn-danger-ghost btn-sm">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                  <div id="device-auth-status" class="hint">
+                    Enter this code on GitHub to authorize CodeSync. Waiting for approval…
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -599,6 +677,70 @@
                 </span>
               </label>
             </div>
+
+            <div class="routing-panel" id="platform-routing-panel">
+              <div class="routing-head">
+                <div>
+                  <div class="routing-title">Per-Platform Repository Routing</div>
+                  <div class="hint">
+                    Optionally route a platform to a different repository, branch, or base folder. Unset platforms use
+                    your default repository.
+                  </div>
+                </div>
+                <span class="badge badge-neutral" id="routes-count-badge">Default All</span>
+              </div>
+
+              <div class="routing-form">
+                <div class="routing-field">
+                  <label class="label" for="route-platform-select">Platform</label>
+                  <select id="route-platform-select" class="select">
+                    <option value="leetcode">LeetCode</option>
+                    <option value="geeksforgeeks">GeeksforGeeks</option>
+                    <option value="codeforces">Codeforces</option>
+                    <option value="hackerrank">HackerRank</option>
+                    <option value="codechef">CodeChef</option>
+                    <option value="neetcode">NeetCode</option>
+                    <option value="takeuforward">TakeUForward</option>
+                    <option value="atcoder">AtCoder</option>
+                    <option value="cses">CSES</option>
+                    <option value="code360">Code360</option>
+                  </select>
+                </div>
+                <div class="routing-field">
+                  <label class="label" for="route-repo-select">Target Repository</label>
+                  <select id="route-repo-select" class="select input-mono">
+                    <option value="">Default Repository</option>
+                  </select>
+                </div>
+                <div class="routing-field">
+                  <label class="label" for="route-branch-input">Branch Override</label>
+                  <input
+                    id="route-branch-input"
+                    class="input input-mono"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Default branch"
+                  />
+                </div>
+                <div class="routing-field">
+                  <label class="label" for="route-basepath-input">Base Folder</label>
+                  <input
+                    id="route-basepath-input"
+                    class="input input-mono"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Default folder"
+                  />
+                </div>
+                <div class="routing-submit">
+                  <button type="button" id="route-apply-btn" class="btn btn-secondary btn-sm">Apply Route</button>
+                </div>
+              </div>
+
+              <div id="platform-routes-list" class="routes-list hidden" aria-live="polite"></div>
+            </div>
           </section>
 
           <div class="wizard-nav hidden" id="wizard-nav" aria-label="Setup wizard navigation">
@@ -617,10 +759,11 @@
             <button type="button" id="save-config-btn" class="btn btn-primary">Save Configuration</button>
           </div>
 
-          <!-- Utility Card: Import Past LeetCode Solutions (Backfill) -->
+          <!-- Utility Card: Import Past Solutions (Multi-Platform Backfill) -->
           <section class="card backfill-card" id="backfill-card" aria-labelledby="backfill-heading">
             <div class="card-header">
               <img
+                id="backfill-platform-icon"
                 class="logo-adaptive"
                 src="../assets/logos/leetcode.svg"
                 width="18"
@@ -628,17 +771,38 @@
                 alt=""
                 aria-hidden="true"
               />
-              <h2 id="backfill-heading" class="card-title">Import Past LeetCode Solutions</h2>
+              <h2 id="backfill-heading" class="card-title">Import Past Solutions</h2>
               <span class="badge badge-neutral backfill-status-badge" id="backfill-status-badge" aria-live="polite"
                 >Idle</span
               >
             </div>
-            <p class="card-desc">
-              Backfill historical accepted submissions from your signed-in <span translate="no">LeetCode</span> browser
-              session. Keeps the latest accepted solution per problem and language, skipping already synced entries.
+            <p class="card-desc" id="backfill-desc">
+              Backfill historical accepted submissions from <span translate="no">LeetCode</span> (signed-in browser
+              session), <span translate="no">Codeforces</span>, or <span translate="no">AtCoder</span>. Keeps the latest
+              accepted solution per problem and language, skipping already synced entries.
             </p>
 
             <div class="backfill-controls">
+              <div class="backfill-platform-field">
+                <label class="label" for="backfill-platform">Platform</label>
+                <select id="backfill-platform" name="backfillPlatform" class="select">
+                  <option value="leetcode" selected>LeetCode</option>
+                  <option value="codeforces">Codeforces</option>
+                  <option value="atcoder">AtCoder</option>
+                </select>
+              </div>
+              <div class="backfill-handle-field hidden" id="backfill-handle-field">
+                <label class="label" for="backfill-handle" id="backfill-handle-label">Handle</label>
+                <input
+                  id="backfill-handle"
+                  name="backfillHandle"
+                  class="input input-mono"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="your-handle"
+                />
+              </div>
               <div class="backfill-limit-field">
                 <label class="label" for="backfill-limit">Batch Limit</label>
                 <select id="backfill-limit" name="backfillLimit" class="select input-mono">
@@ -699,6 +863,31 @@
             </div>
 
             <div id="backfill-error" class="field-error hidden" role="alert"></div>
+          </section>
+
+          <!-- Utility Card: Backup & Restore Settings (JSON, excluding PAT) -->
+          <section class="card transfer-card" id="settings-transfer-card" aria-labelledby="transfer-heading">
+            <div class="card-header">
+              <h2 id="transfer-heading" class="card-title">Backup &amp; Restore Settings</h2>
+              <span class="badge badge-neutral">Token Excluded</span>
+            </div>
+            <p class="card-desc">
+              Export your folder layout, platform toggles, theme, and spaced-repetition review queue to a portable JSON
+              file, or restore them on another browser. Your GitHub token is never included.
+            </p>
+            <div class="transfer-actions">
+              <button type="button" id="export-settings-btn" class="btn btn-secondary btn-sm">Export Settings JSON</button>
+              <button type="button" id="import-settings-btn" class="btn btn-secondary btn-sm">Import Settings JSON</button>
+              <input
+                type="file"
+                id="import-settings-file"
+                class="hidden"
+                accept="application/json,.json"
+                aria-label="Import CodeSync settings JSON file"
+              />
+            </div>
+            <div id="transfer-status" class="hint hidden" aria-live="polite"></div>
+            <div id="transfer-error" class="field-error hidden" role="alert"></div>
           </section>
         </div>
 

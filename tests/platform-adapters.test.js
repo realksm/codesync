@@ -311,6 +311,7 @@ function attachMockWidget(env) {
         setWaiting: () => {},
         renderDock: () => {},
         debug: () => {},
+        isDisabled: () => false,
         createDomVerdictWatcher: ({ isAcceptedText, isNegativeText, selector = 'div', onAccepted }) => {
           let armed = false;
           let stale = new WeakSet();
@@ -1123,4 +1124,59 @@ test('AtCoder captures #submit click even before textarea syncs and fetches code
   assert.equal(widgetHook.syncedPayloads[0].submissionId, '555444');
   assert.equal(widgetHook.syncedPayloads[0].memory, '9004 KiB');
   assert.match(widgetHook.syncedPayloads[0].code, /print\("Even"/);
+});
+
+test('LeetCode unified content-script runs on CodeSyncWidget and enriches Accepted verdicts via GraphQL', async () => {
+  const env = createBrowserEnv({
+    url: 'https://leetcode.com/problems/two-sum/',
+    fetchImpl: makeMockJsonFetch((url) => {
+      if (url.includes('/graphql')) {
+        return {
+          body: {
+            data: {
+              question: {
+                questionFrontendId: '1',
+                title: 'Two Sum',
+                titleSlug: 'two-sum',
+                difficulty: 'Easy',
+                content: '<p>Find two indices.</p>',
+                topicTags: [{ name: 'Array' }, { name: 'Hash Table' }],
+              },
+            },
+          },
+        };
+      }
+      return { body: {} };
+    }),
+  });
+  const widgetHook = attachMockWidget(env);
+  env.loadScript('src/platforms/leetcode/content-script.js');
+
+  const cfg = widgetHook.getConfig();
+  assert.ok(cfg, 'LeetCode content script must initialize CodeSyncWidget');
+  assert.equal(cfg.platform, 'LeetCode');
+
+  cfg.onPageMessage({
+    type: 'SUBMISSION_ACCEPTED',
+    payload: {
+      submissionId: '998877',
+      problemSlug: 'two-sum',
+      language: 'python3',
+      code: 'class Solution:\n    def twoSum(self, nums, target): pass',
+      runtime: '3 ms',
+      runtimePercentile: 95.1,
+      memory: '17.4 MB',
+      memoryPercentile: 82.0,
+    },
+  });
+  await env.flushMicrotasks(10);
+
+  assert.equal(widgetHook.syncedPayloads.length, 1);
+  const synced = widgetHook.syncedPayloads[0];
+  assert.equal(synced.platform, 'LeetCode');
+  assert.equal(synced.problemId, '1');
+  assert.equal(synced.problemTitle, 'Two Sum');
+  assert.equal(synced.difficulty, 'Easy');
+  assert.deepEqual(synced.tags, ['Array', 'Hash Table']);
+  assert.equal(synced.submissionId, '998877');
 });

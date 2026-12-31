@@ -74,6 +74,9 @@ test('collectExtensionFiles includes manifest, icons, src/** and every manifest-
   assert.ok(fileSet.has('src/background/service-worker.js'), 'service worker must be included');
   assert.ok(fileSet.has('src/popup/popup.html'), 'popup HTML must be included');
   assert.ok(fileSet.has('src/onboarding/onboarding.html'), 'onboarding HTML must be included');
+  assert.ok(fileSet.has('src/assets/fonts/archivo-latin.woff2'), 'bundled local Archivo font must be included');
+  assert.ok(fileSet.has('src/assets/fonts/ibm-plex-sans-latin.woff2'), 'bundled local IBM Plex Sans font must be included');
+  assert.ok(fileSet.has('src/assets/fonts/ibm-plex-mono-400.woff2'), 'bundled local IBM Plex Mono font must be included');
 
   assert.ok(manifestRefs.length > 0, 'manifest.json should have referenced files');
   for (const ref of manifestRefs) {

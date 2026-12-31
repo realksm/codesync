@@ -1,128 +1,20 @@
 import { MESSAGE_TYPES } from '../shared/constants.js';
-import { buildCommitMessage, buildSubmissionPaths } from '../shared/formatter.js';
-import { initTheme } from '../shared/theme.js';
+import { applyTheme, initTheme } from '../shared/theme.js';
+import {
+  ACTIVE_PLATFORM_IDS,
+  PLATFORM_SAMPLES,
+  VALID_FOLDER_PRESETS,
+  escapeHtml,
+  renderCommitPreview,
+} from './commit-preview.js';
+import {
+  buildSettingsExport,
+  downloadSettingsFile,
+  parseSettingsImport,
+} from './settings-transfer.js';
 
 initTheme(document.getElementById('theme-toggle-btn'));
 
-const ACTIVE_PLATFORM_IDS = [
-  'leetcode',
-  'geeksforgeeks',
-  'codeforces',
-  'hackerrank',
-  'codechef',
-  'neetcode',
-  'takeuforward',
-  'atcoder',
-  'cses',
-  'code360',
-];
-
-const PLATFORM_SAMPLES = {
-  LeetCode: {
-    platform: 'LeetCode',
-    problemId: '1',
-    problemTitle: 'Two Sum',
-    problemSlug: 'two-sum',
-    difficulty: 'Easy',
-    tags: ['Array', 'Hash Table'],
-    language: 'python3',
-    runtime: '3 ms',
-    runtimePercentile: 92.4,
-    memory: '17.8 MB',
-    memoryPercentile: 81.2,
-  },
-  GeeksforGeeks: {
-    platform: 'GeeksforGeeks',
-    problemId: '',
-    problemTitle: "Kadane's Algorithm",
-    problemSlug: 'kadanes-algorithm',
-    difficulty: 'Medium',
-    tags: ['Dynamic Programming', 'Arrays'],
-    language: 'cpp',
-    runtime: '0.14 s',
-    memory: '4.2 MB',
-  },
-  Codeforces: {
-    platform: 'Codeforces',
-    problemId: '1950A',
-    problemTitle: 'Stair, Peak, or Neither?',
-    problemSlug: 'stair-peak-or-neither',
-    difficulty: '800',
-    tags: ['Implementation', 'Math'],
-    language: 'GNU G++20',
-    runtime: '31 ms',
-    memory: '100 KB',
-  },
-  HackerRank: {
-    platform: 'HackerRank',
-    problemId: '',
-    problemTitle: 'Solve Me First',
-    problemSlug: 'solve-me-first',
-    difficulty: 'Easy',
-    tags: ['Warmup'],
-    language: 'python3',
-  },
-  CodeChef: {
-    platform: 'CodeChef',
-    problemId: 'FLOW001',
-    problemTitle: 'Add Two Numbers',
-    problemSlug: 'add-two-numbers',
-    difficulty: '1000',
-    tags: ['Basic Math'],
-    language: 'CPP17',
-    runtime: '0.01 s',
-  },
-  NeetCode: {
-    platform: 'NeetCode',
-    problemId: '',
-    problemTitle: 'Group Anagrams',
-    problemSlug: 'group-anagrams',
-    difficulty: 'Medium',
-    tags: ['Arrays-and-Hashing'],
-    language: 'python3',
-  },
-  TakeUForward: {
-    platform: 'TakeUForward',
-    problemId: '',
-    problemTitle: 'Largest Element in an Array',
-    problemSlug: 'largest-element',
-    difficulty: 'Easy',
-    tags: ['Arrays'],
-    language: 'cpp',
-  },
-  AtCoder: {
-    platform: 'AtCoder',
-    problemId: 'dp_a',
-    problemTitle: 'Frog 1',
-    problemSlug: 'frog-1',
-    difficulty: '100',
-    tags: ['Dynamic Programming'],
-    language: 'C++ 20 (gcc 12.2)',
-    runtime: '12 ms',
-    memory: '4096 KB',
-  },
-  CSES: {
-    platform: 'CSES',
-    problemId: '1068',
-    problemTitle: 'Weird Algorithm',
-    problemSlug: 'weird-algorithm',
-    difficulty: 'Introductory',
-    tags: ['Introductory Problems'],
-    language: 'C++20',
-    runtime: '0.01 s',
-  },
-  Code360: {
-    platform: 'Code360',
-    problemId: '1115773',
-    problemTitle: 'Allocate Books',
-    problemSlug: 'allocate-books',
-    difficulty: 'Moderate',
-    tags: ['Binary Search'],
-    language: 'cpp',
-  },
-};
-
-const VALID_FOLDER_PRESETS = new Set(['difficulty', 'topic', 'flat', 'custom']);
 const BACKFILL_POLL_INTERVAL_MS = 1000;
 
 const els = {
@@ -144,6 +36,19 @@ const els = {
   disconnectCancelBtn: document.getElementById('disconnect-cancel-btn'),
 
   tokenInputGroup: document.getElementById('token-input-group'),
+  tabAuthPat: document.getElementById('tab-auth-pat'),
+  tabAuthDevice: document.getElementById('tab-auth-device'),
+  panelAuthPat: document.getElementById('panel-auth-pat'),
+  panelAuthDevice: document.getElementById('panel-auth-device'),
+  deviceClientId: document.getElementById('device-client-id'),
+  startDeviceAuthBtn: document.getElementById('start-device-auth-btn'),
+  deviceAuthError: document.getElementById('device-auth-error'),
+  deviceCodePanel: document.getElementById('device-code-panel'),
+  deviceUserCode: document.getElementById('device-user-code'),
+  copyDeviceCodeBtn: document.getElementById('copy-device-code-btn'),
+  openDeviceUriLink: document.getElementById('open-device-uri-link'),
+  cancelDeviceAuthBtn: document.getElementById('cancel-device-auth-btn'),
+  deviceAuthStatus: document.getElementById('device-auth-status'),
   tokenInput: document.getElementById('token-input'),
   tokenError: document.getElementById('token-error'),
   toggleTokenBtn: document.getElementById('toggle-token-btn'),
@@ -193,6 +98,13 @@ const els = {
   platformToggleGrid: document.getElementById('platform-toggle-grid'),
   enabledPlatformsBadge: document.getElementById('enabled-platforms-badge'),
   sidebarPlatformsBadge: document.getElementById('sidebar-platforms-badge'),
+  routesCountBadge: document.getElementById('routes-count-badge'),
+  routePlatformSelect: document.getElementById('route-platform-select'),
+  routeRepoSelect: document.getElementById('route-repo-select'),
+  routeBranchInput: document.getElementById('route-branch-input'),
+  routeBasepathInput: document.getElementById('route-basepath-input'),
+  routeApplyBtn: document.getElementById('route-apply-btn'),
+  platformRoutesList: document.getElementById('platform-routes-list'),
 
   saveBar: document.getElementById('save-bar'),
   dirtyDot: document.getElementById('dirty-dot'),
@@ -203,6 +115,11 @@ const els = {
   wizardBackBtn: document.getElementById('wizard-back-btn'),
   wizardNextBtn: document.getElementById('wizard-next-btn'),
 
+  backfillPlatformIcon: document.getElementById('backfill-platform-icon'),
+  backfillPlatform: document.getElementById('backfill-platform'),
+  backfillHandleField: document.getElementById('backfill-handle-field'),
+  backfillHandleLabel: document.getElementById('backfill-handle-label'),
+  backfillHandle: document.getElementById('backfill-handle'),
   backfillStatusBadge: document.getElementById('backfill-status-badge'),
   backfillLimit: document.getElementById('backfill-limit'),
   backfillCommitMode: document.getElementById('backfill-commit-mode'),
@@ -221,6 +138,12 @@ const els = {
   backfillEtaWrap: document.getElementById('backfill-eta-wrap'),
   backfillEta: document.getElementById('backfill-eta'),
   backfillError: document.getElementById('backfill-error'),
+
+  exportSettingsBtn: document.getElementById('export-settings-btn'),
+  importSettingsBtn: document.getElementById('import-settings-btn'),
+  importSettingsFile: document.getElementById('import-settings-file'),
+  transferStatus: document.getElementById('transfer-status'),
+  transferError: document.getElementById('transfer-error'),
 
   previewTree: document.getElementById('preview-tree'),
   commitPreview: document.getElementById('commit-preview'),
@@ -251,6 +174,8 @@ const state = {
   folderPreset: 'difficulty',
   folderTemplate: '',
   disabledPlatforms: new Set(),
+  platformRoutes: {},
+  githubOAuthClientId: '',
   previewPlatform: 'LeetCode',
   isDirty: false,
   backfillStatus: null,
@@ -259,6 +184,22 @@ const state = {
 let disconnectTimer = null;
 let backfillPollTimer = null;
 let backfillPollInFlight = false;
+let devicePollTimer = null;
+
+const PLATFORM_DISPLAY_NAMES = {
+  leetcode: 'LeetCode',
+  geeksforgeeks: 'GeeksforGeeks',
+  codeforces: 'Codeforces',
+  hackerrank: 'HackerRank',
+  codechef: 'CodeChef',
+  neetcode: 'NeetCode',
+  takeuforward: 'TakeUForward',
+  atcoder: 'AtCoder',
+  cses: 'CSES',
+  code360: 'Code360',
+};
+
+const BACKFILL_HANDLES_KEY = 'codesync_backfill_handles';
 
 function sendBg(type, payload = {}) {
   return new Promise((resolve) => {
@@ -447,9 +388,11 @@ function updateAccountBar() {
       const label =
         state.tokenType === 'fine-grained'
           ? 'Fine-grained PAT'
-          : state.tokenType === 'classic'
-            ? 'Classic PAT'
-            : '';
+          : state.tokenType === 'oauth'
+            ? 'GitHub OAuth'
+            : state.tokenType === 'classic'
+              ? 'Classic PAT'
+              : '';
       els.accountTokenType.textContent = label;
       els.accountTokenType.classList.toggle('hidden', !label);
     }
@@ -463,14 +406,6 @@ function updateAccountBar() {
     els.connectedAccountBar.classList.add('hidden');
     els.tokenInputGroup?.classList.remove('hidden');
   }
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function syncFolderPresetUI() {
@@ -545,69 +480,11 @@ function insertTemplateToken(token) {
 }
 
 function updatePreview() {
-  const sample = PLATFORM_SAMPLES[state.previewPlatform] || PLATFORM_SAMPLES.LeetCode;
-  const basePath = els.basepathInput.value.trim();
-  const folderPreset = state.folderPreset || 'difficulty';
-  const folderTemplate = els.folderTemplateInput ? els.folderTemplateInput.value.trim() : '';
-  const includeReadme = els.prefIncludeReadme.checked;
-  const updateRootReadme = els.prefRootReadme ? els.prefRootReadme.checked : true;
-  const keepMultiple = els.prefKeepMultiple ? els.prefKeepMultiple.checked : false;
-  const includeStats = els.prefStatsCommit.checked;
-
-  const paths = buildSubmissionPaths(sample, {
-    basePath,
-    folderPreset,
-    folderTemplate,
-  });
-  const parts = paths.folderPath.split('/').filter(Boolean);
-  const repoLabel =
-    state.selectedOwner && state.selectedRepo
-      ? `${state.selectedOwner}/${state.selectedRepo}`
-      : 'your-username/your-repo';
-
-  const branchName = els.branchInput.value.trim() || 'main';
-  if (els.previewBranchPill) {
-    els.previewBranchPill.textContent = branchName;
-  }
-  if (els.folderPathPreview) {
-    els.folderPathPreview.textContent = paths.solutionPath;
-  }
-
-  const lines = [`<span class="tree-accent">${escapeHtml(repoLabel)}</span>`];
-  if (updateRootReadme) {
-    lines.push(
-      '<span class="tree-muted">├─</span> <span class="tree-add">~</span> <span class="tree-file">README.md</span> <span class="tree-muted">(index)</span>'
-    );
-  }
-  parts.forEach((seg, idx) => {
-    const indent = '  '.repeat(idx);
-    lines.push(`${indent}<span class="tree-muted">└─</span> ${escapeHtml(seg)}/`);
-  });
-  const fileIndent = '  '.repeat(parts.length);
-  lines.push(
-    `${fileIndent}<span class="tree-add">+</span> <span class="tree-file">${escapeHtml(paths.solutionFilename)}</span>`
-  );
-  if (keepMultiple) {
-    const ext = paths.languageInfo?.ext || 'py';
-    lines.push(
-      `${fileIndent}<span class="tree-muted">+ solution-2.${escapeHtml(ext)} (next approach)</span>`
-    );
-  }
-  if (includeReadme) {
-    lines.push(`${fileIndent}<span class="tree-add">+</span> <span class="tree-file">README.md</span>`);
-  }
-
-  els.previewTree.innerHTML = lines.join('\n');
-  els.commitPreview.textContent = buildCommitMessage(sample, includeStats);
-
-  if (state.selectedOwner && state.selectedRepo) {
-    els.selectedRepoSummary.textContent = `Target: ${state.selectedOwner}/${state.selectedRepo} (${branchName})`;
-  } else {
-    els.selectedRepoSummary.textContent = 'Select or create a repository before saving.';
-  }
+  renderCommitPreview({ state, els });
 }
 
 function renderRepoList() {
+  syncRouteRepoSelect();
   const isSingleScopedRepo = state.repos.length === 1;
   const hideCreateTab = state.writeAccess === 'sole' && isSingleScopedRepo;
   els.repoTabs?.classList.toggle('hidden', hideCreateTab);
@@ -704,6 +581,8 @@ async function selectRepository(repo, { preserveBranch = false } = {}) {
   }
 
   renderRepoList();
+  syncRouteRepoSelect();
+  renderPlatformRoutes();
   updatePreview();
   updateConnectionBadge(Boolean(state.hasSavedToken && state.selectedRepo));
 
@@ -1013,12 +892,14 @@ async function handleSaveConfig() {
       state.tokenType === 'fine-grained' && (state.writeAccess === 'sole' || state.writeAccess === 'multiple')
         ? state.writeAccess
         : '',
+    githubOAuthClientId: els.deviceClientId ? els.deviceClientId.value.trim() : state.githubOAuthClientId,
     username: state.username,
     avatarUrl: state.avatarUrl,
     owner: state.selectedOwner,
     repo: state.selectedRepo,
     branch,
     basePath: els.basepathInput.value.trim(),
+    platformRoutes: state.platformRoutes,
     folderPreset: state.folderPreset,
     folderTemplate,
     autoPushOnAccepted: els.prefAutoPush.checked,
@@ -1184,6 +1065,12 @@ function renderBackfillStatus(statusObj, explicitError = '') {
   if (els.backfillCommitMode) {
     els.backfillCommitMode.disabled = isActive;
   }
+  if (els.backfillPlatform) {
+    els.backfillPlatform.disabled = isActive;
+  }
+  if (els.backfillHandle) {
+    els.backfillHandle.disabled = isActive;
+  }
 
   if (els.backfillStartBtn) {
     els.backfillStartBtn.classList.toggle('hidden', isActive);
@@ -1232,9 +1119,14 @@ function renderBackfillStatus(statusObj, explicitError = '') {
           ? `Syncing: ${currentProblem}`
           : 'Fetching accepted submissions from LeetCode…';
       } else if (isPaused) {
-        els.backfillCurrentProblem.textContent = currentProblem
-          ? `Paused at: ${currentProblem}`
-          : 'Import paused.';
+        if (st?.canResumeFromCheckpoint) {
+          els.backfillCurrentProblem.textContent =
+            'Saved checkpoint ready. Click Resume to continue importing remaining solutions.';
+        } else {
+          els.backfillCurrentProblem.textContent = currentProblem
+            ? `Paused at: ${currentProblem}`
+            : 'Import paused.';
+        }
       } else if (phase === 'completed') {
         els.backfillCurrentProblem.textContent =
           total === 0
@@ -1297,6 +1189,49 @@ async function pollBackfillStatus() {
   }
 }
 
+function loadSavedBackfillHandles() {
+  try {
+    const raw = window.localStorage.getItem(BACKFILL_HANDLES_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBackfillHandle(platform, handle) {
+  try {
+    const handles = loadSavedBackfillHandles();
+    handles[platform] = handle;
+    window.localStorage.setItem(BACKFILL_HANDLES_KEY, JSON.stringify(handles));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function syncBackfillPlatformUI() {
+  const plat = String(els.backfillPlatform?.value || 'leetcode').toLowerCase();
+  const needsHandle = plat === 'codeforces' || plat === 'atcoder';
+
+  if (els.backfillPlatformIcon) {
+    const iconFile =
+      plat === 'codeforces' ? 'codeforces.svg' : plat === 'atcoder' ? 'atcoder.svg' : 'leetcode.svg';
+    els.backfillPlatformIcon.src = `../assets/logos/${iconFile}`;
+  }
+  els.backfillHandleField?.classList.toggle('hidden', !needsHandle);
+
+  if (needsHandle) {
+    if (els.backfillHandleLabel) {
+      els.backfillHandleLabel.textContent = plat === 'codeforces' ? 'Codeforces Handle' : 'AtCoder Username';
+    }
+    if (els.backfillHandle) {
+      els.backfillHandle.placeholder = plat === 'codeforces' ? 'e.g. tourist' : 'e.g. realksm';
+      const saved = loadSavedBackfillHandles();
+      els.backfillHandle.value = saved[plat] || '';
+    }
+  }
+}
+
 async function handleStartBackfill() {
   setBackfillError('');
 
@@ -1305,12 +1240,26 @@ async function handleStartBackfill() {
     return;
   }
 
+  const platform = String(els.backfillPlatform?.value || 'leetcode').toLowerCase();
+  const handle = els.backfillHandle ? els.backfillHandle.value.trim() : '';
+  if ((platform === 'codeforces' || platform === 'atcoder') && !handle) {
+    setBackfillError(
+      `Enter your ${platform === 'codeforces' ? 'Codeforces handle' : 'AtCoder username'} before starting import.`
+    );
+    els.backfillHandle?.focus();
+    return;
+  }
+  if (handle && (platform === 'codeforces' || platform === 'atcoder')) {
+    saveBackfillHandle(platform, handle);
+  }
+
   const maxCount = Number(els.backfillLimit?.value || 100) || 100;
   const commitMode = els.backfillCommitMode?.value === 'single' ? 'single' : 'batch';
   setButtonLoading(els.backfillStartBtn, true, 'Starting…');
 
   const res = await sendBg(MESSAGE_TYPES.START_BACKFILL, {
-    platform: 'leetcode',
+    platform,
+    handle,
     maxCount,
     commitMode,
     latestPerProblem: true,
@@ -1320,12 +1269,292 @@ async function handleStartBackfill() {
   if (!res.ok) {
     setButtonLoading(els.backfillStartBtn, false, 'Start Import');
     setBackfillError(
-      res.error || 'Could not start LeetCode import. Ensure you have a signed-in leetcode.com tab open.'
+      res.error || 'Could not start historical import. Check your session/handle and retry.'
     );
     return;
   }
 
   renderBackfillStatus(res.status || { status: 'running', total: 0, completed: 0, skipped: 0, failed: 0 });
+}
+
+/* GitHub OAuth Device Flow UI */
+function stopDeviceAuthPolling() {
+  if (devicePollTimer) {
+    clearTimeout(devicePollTimer);
+    devicePollTimer = null;
+  }
+}
+
+function switchAuthMode(mode, focusTab = false) {
+  const isDevice = mode === 'device';
+  els.tabAuthPat?.classList.toggle('active', !isDevice);
+  els.tabAuthDevice?.classList.toggle('active', isDevice);
+  els.tabAuthPat?.setAttribute('aria-selected', String(!isDevice));
+  els.tabAuthDevice?.setAttribute('aria-selected', String(isDevice));
+  if (els.tabAuthPat) els.tabAuthPat.tabIndex = isDevice ? -1 : 0;
+  if (els.tabAuthDevice) els.tabAuthDevice.tabIndex = isDevice ? 0 : -1;
+  els.panelAuthPat?.classList.toggle('hidden', isDevice);
+  els.panelAuthDevice?.classList.toggle('hidden', !isDevice);
+  if (focusTab) {
+    (isDevice ? els.tabAuthDevice : els.tabAuthPat)?.focus();
+  }
+}
+
+async function pollDeviceAuthOnceUI(intervalSec) {
+  stopDeviceAuthPolling();
+  const delayMs = Math.max(5, Number(intervalSec) || 5) * 1000;
+  devicePollTimer = window.setTimeout(async () => {
+    devicePollTimer = null;
+    const res = await sendBg(MESSAGE_TYPES.POLL_DEVICE_AUTH);
+    if (!res.ok) {
+      els.deviceCodePanel?.classList.add('hidden');
+      setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
+      setFieldError(els.deviceClientId, els.deviceAuthError, res.error || 'Device Flow polling failed.');
+      return;
+    }
+
+    if (res.status === 'pending' || res.status === 'slow_down') {
+      if (els.deviceAuthStatus) {
+        els.deviceAuthStatus.textContent =
+          'Waiting for approval on GitHub… (complete sign-in in the GitHub tab)';
+      }
+      pollDeviceAuthOnceUI(res.interval || intervalSec);
+      return;
+    }
+
+    if (res.status === 'authorized' && res.user) {
+      els.deviceCodePanel?.classList.add('hidden');
+      setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
+      state.username = res.user.login;
+      state.avatarUrl = res.user.avatarUrl;
+      state.hasSavedToken = true;
+      state.pendingToken = '';
+      state.tokenType = 'oauth';
+      state.tokenPreview = res.config?.tokenPreview || '';
+      state.editingToken = false;
+      updateAccountBar();
+      updateConnectionBadge(Boolean(state.selectedOwner && state.selectedRepo));
+      const loadResult = await loadRepositories({
+        probingMessage: 'Loading your GitHub repositories…',
+      });
+      if (!state.setupComplete && state.wizardStep === 1) {
+        goToWizardStep(2);
+      }
+      showBanner(
+        'success',
+        `Signed in as @${res.user.login} via GitHub OAuth Device Flow. ${
+          loadResult?.autoSelectedRepo
+            ? `Auto-selected ${loadResult.autoSelectedRepo.fullName}.`
+            : 'Choose or create your repository below.'
+        }`,
+        { showSaveAction: Boolean(loadResult?.autoSelectedRepo) }
+      );
+      return;
+    }
+
+    els.deviceCodePanel?.classList.add('hidden');
+    setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
+    if (res.error) {
+      setFieldError(els.deviceClientId, els.deviceAuthError, res.error);
+    }
+  }, delayMs);
+}
+
+async function handleStartDeviceAuth() {
+  hideBanner();
+  setFieldError(els.deviceClientId, els.deviceAuthError, '');
+
+  const clientId = els.deviceClientId ? els.deviceClientId.value.trim() : '';
+  if (!clientId) {
+    setFieldError(
+      els.deviceClientId,
+      els.deviceAuthError,
+      'Enter your public GitHub OAuth App Client ID (with Enable Device Flow checked on GitHub).'
+    );
+    els.deviceClientId?.focus();
+    return;
+  }
+
+  state.githubOAuthClientId = clientId;
+  setButtonLoading(els.startDeviceAuthBtn, true, 'Requesting code…');
+
+  const res = await sendBg(MESSAGE_TYPES.START_DEVICE_AUTH, { clientId });
+  if (!res.ok || !res.session) {
+    setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
+    setFieldError(
+      els.deviceClientId,
+      els.deviceAuthError,
+      res.error || 'Could not start GitHub Device Flow. Check your Client ID and Device Flow setting.'
+    );
+    return;
+  }
+
+  const session = res.session;
+  if (els.deviceUserCode) els.deviceUserCode.textContent = session.userCode || '----';
+  if (els.openDeviceUriLink) {
+    els.openDeviceUriLink.href = session.verificationUri || 'https://github.com/login/device';
+  }
+  if (els.deviceAuthStatus) {
+    els.deviceAuthStatus.textContent =
+      'Copy the code above, open GitHub, paste it, and approve access. Waiting for approval…';
+  }
+  els.deviceCodePanel?.classList.remove('hidden');
+  setButtonLoading(els.startDeviceAuthBtn, true, 'Waiting…');
+  pollDeviceAuthOnceUI(session.interval || 5);
+}
+
+async function handleCancelDeviceAuth() {
+  stopDeviceAuthPolling();
+  els.deviceCodePanel?.classList.add('hidden');
+  setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
+  await sendBg(MESSAGE_TYPES.CANCEL_DEVICE_AUTH);
+}
+
+/* Per-Platform Repository Routing UI */
+function syncRouteRepoSelect() {
+  if (!els.routeRepoSelect) return;
+  const prevVal = els.routeRepoSelect.value;
+  els.routeRepoSelect.innerHTML = '';
+
+  const defOpt = document.createElement('option');
+  defOpt.value = '';
+  defOpt.textContent =
+    state.selectedOwner && state.selectedRepo
+      ? `Default (${state.selectedOwner}/${state.selectedRepo})`
+      : 'Default Repository';
+  els.routeRepoSelect.appendChild(defOpt);
+
+  const seen = new Set();
+  for (const repo of state.repos) {
+    if (!repo?.fullName || seen.has(repo.fullName.toLowerCase())) continue;
+    seen.add(repo.fullName.toLowerCase());
+    const opt = document.createElement('option');
+    opt.value = repo.fullName;
+    opt.textContent = repo.fullName;
+    els.routeRepoSelect.appendChild(opt);
+  }
+
+  for (const route of Object.values(state.platformRoutes || {})) {
+    if (!route?.owner || !route?.repo) continue;
+    const full = `${route.owner}/${route.repo}`;
+    if (seen.has(full.toLowerCase())) continue;
+    seen.add(full.toLowerCase());
+    const opt = document.createElement('option');
+    opt.value = full;
+    opt.textContent = full;
+    els.routeRepoSelect.appendChild(opt);
+  }
+
+  if (prevVal) {
+    els.routeRepoSelect.value = prevVal;
+  }
+}
+
+function syncRouteFormForSelectedPlatform() {
+  const platId = String(els.routePlatformSelect?.value || 'leetcode').toLowerCase();
+  const existing = state.platformRoutes?.[platId] || null;
+  if (els.routeRepoSelect) {
+    els.routeRepoSelect.value = existing?.owner && existing?.repo ? `${existing.owner}/${existing.repo}` : '';
+  }
+  if (els.routeBranchInput) {
+    els.routeBranchInput.value = existing?.branch || '';
+  }
+  if (els.routeBasepathInput) {
+    els.routeBasepathInput.value = existing?.basePath || '';
+  }
+}
+
+function renderPlatformRoutes() {
+  const entries = Object.entries(state.platformRoutes || {}).filter(
+    ([, r]) => r && ((r.owner && r.repo) || r.branch || r.basePath)
+  );
+
+  if (els.routesCountBadge) {
+    els.routesCountBadge.textContent =
+      entries.length === 0 ? 'Default All' : `${entries.length} ${entries.length === 1 ? 'Override' : 'Overrides'}`;
+  }
+
+  if (!els.platformRoutesList) return;
+  els.platformRoutesList.classList.toggle('hidden', entries.length === 0);
+  els.platformRoutesList.innerHTML = '';
+
+  for (const [platId, route] of entries) {
+    const row = document.createElement('div');
+    row.className = 'route-row';
+
+    const info = document.createElement('div');
+    info.className = 'route-row-info';
+
+    const platEl = document.createElement('span');
+    platEl.className = 'route-row-platform';
+    platEl.textContent = PLATFORM_DISPLAY_NAMES[platId] || platId;
+
+    const targetParts = [];
+    targetParts.push(route.owner && route.repo ? `${route.owner}/${route.repo}` : 'Default repo');
+    if (route.branch) targetParts.push(`branch: ${route.branch}`);
+    if (route.basePath) targetParts.push(`folder: ${route.basePath}`);
+
+    const targetEl = document.createElement('span');
+    targetEl.className = 'route-row-target';
+    targetEl.setAttribute('translate', 'no');
+    targetEl.textContent = targetParts.join(' · ');
+
+    info.appendChild(platEl);
+    info.appendChild(targetEl);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn btn-danger-ghost btn-sm';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => {
+      delete state.platformRoutes[platId];
+      syncRouteFormForSelectedPlatform();
+      renderPlatformRoutes();
+      markDirty();
+      updatePreview();
+    });
+
+    row.appendChild(info);
+    row.appendChild(removeBtn);
+    els.platformRoutesList.appendChild(row);
+  }
+}
+
+function handleApplyPlatformRoute() {
+  const platId = String(els.routePlatformSelect?.value || '').trim().toLowerCase();
+  if (!platId) return;
+
+  const repoFull = String(els.routeRepoSelect?.value || '').trim();
+  const branch = String(els.routeBranchInput?.value || '').trim();
+  const basePath = String(els.routeBasepathInput?.value || '').trim();
+
+  let owner = '';
+  let repo = '';
+  if (repoFull.includes('/')) {
+    const [o, r] = repoFull.split('/');
+    owner = (o || '').trim();
+    repo = (r || '').trim();
+  }
+
+  if ((owner && repo) || branch || basePath) {
+    state.platformRoutes[platId] = { owner, repo, branch, basePath };
+  } else {
+    delete state.platformRoutes[platId];
+  }
+
+  const displayName = PLATFORM_DISPLAY_NAMES[platId];
+  if (displayName && PLATFORM_SAMPLES[displayName]) {
+    state.previewPlatform = displayName;
+    for (const item of els.platformPreviewList?.querySelectorAll('.platform-pill') || []) {
+      const active = item.getAttribute('data-platform') === displayName;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-selected', String(active));
+    }
+  }
+
+  renderPlatformRoutes();
+  markDirty();
+  updatePreview();
 }
 
 async function handleRebuildRootReadme() {
@@ -1379,6 +1608,105 @@ async function handleControlBackfill(action) {
   }
 }
 
+function setTransferFeedback({ status = '', error = '' } = {}) {
+  if (els.transferStatus) {
+    els.transferStatus.textContent = status;
+    els.transferStatus.classList.toggle('hidden', !status);
+  }
+  if (els.transferError) {
+    els.transferError.textContent = error;
+    els.transferError.classList.toggle('hidden', !error);
+  }
+}
+
+async function handleExportSettings() {
+  setTransferFeedback();
+  const res = await sendBg(MESSAGE_TYPES.GET_STATE);
+  if (!res.ok || !res.config) {
+    setTransferFeedback({ error: res.error || 'Could not read current settings to export.' });
+    return;
+  }
+
+  const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const payload = buildSettingsExport({
+    config: {
+      ...res.config,
+      branch: els.branchInput.value.trim() || res.config.branch || 'main',
+      basePath: els.basepathInput.value.trim(),
+      folderPreset: state.folderPreset,
+      folderTemplate: els.folderTemplateInput ? els.folderTemplateInput.value.trim() : '',
+      autoPushOnAccepted: els.prefAutoPush.checked,
+      showFloatingButton: els.prefFloatingBtn.checked,
+      keepMultipleApproaches: els.prefKeepMultiple ? els.prefKeepMultiple.checked : false,
+      includeReadme: els.prefIncludeReadme.checked,
+      updateRootReadme: els.prefRootReadme ? els.prefRootReadme.checked : true,
+      includeStatsInCommit: els.prefStatsCommit.checked,
+      disabledPlatforms: getDisabledPlatformsList(),
+      platformRoutes: state.platformRoutes,
+    },
+    reviews: res.reviews || {},
+    theme: currentTheme,
+  });
+
+  downloadSettingsFile(payload);
+  const reviewCount = Object.keys(payload.reviews || {}).length;
+  setTransferFeedback({
+    status: `Exported settings${reviewCount > 0 ? ` and ${reviewCount} review ${reviewCount === 1 ? 'item' : 'items'}` : ''} (GitHub token excluded).`,
+  });
+}
+
+async function handleImportSettingsFile(file) {
+  setTransferFeedback();
+  if (!file) return;
+
+  let text = '';
+  try {
+    text = await file.text();
+  } catch {
+    setTransferFeedback({ error: 'Could not read the selected file.' });
+    return;
+  }
+
+  const parsed = parseSettingsImport(text);
+  if (!parsed.ok) {
+    setTransferFeedback({ error: parsed.error || 'Invalid settings backup file.' });
+    return;
+  }
+
+  const res = await sendBg(MESSAGE_TYPES.IMPORT_SETTINGS, {
+    config: parsed.config,
+    reviews: parsed.reviews,
+  });
+
+  if (!res.ok) {
+    setTransferFeedback({ error: res.error || 'Failed to import settings.' });
+    return;
+  }
+
+  if (parsed.theme === 'light' || parsed.theme === 'dark') {
+    applyTheme(parsed.theme);
+    try {
+      window.localStorage.setItem('codesync_theme', parsed.theme);
+    } catch {
+      // ignore
+    }
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.set({ codesync_theme: parsed.theme }).catch(() => {});
+    }
+  }
+
+  await hydrateInitialState();
+  const importedReviews = Number(res.importedReviews ?? parsed.reviewCount ?? 0);
+  const reviewSuffix =
+    importedReviews > 0
+      ? ` and ${importedReviews} review ${importedReviews === 1 ? 'item' : 'items'}`
+      : '';
+  setTransferFeedback({
+    status: `Imported settings${reviewSuffix}. Your existing GitHub token and repo were preserved.`,
+  });
+  showBanner('success', `Restored CodeSync settings${reviewSuffix} from backup JSON.`);
+}
+
 async function hydrateInitialState() {
   const res = await sendBg(MESSAGE_TYPES.GET_STATE);
   if (!res.ok || !res.config) {
@@ -1428,8 +1756,12 @@ async function hydrateInitialState() {
       ? cfg.disabledPlatforms.map((id) => String(id || '').trim().toLowerCase()).filter(Boolean)
       : []
   );
+  state.platformRoutes =
+    cfg.platformRoutes && typeof cfg.platformRoutes === 'object' ? { ...cfg.platformRoutes } : {};
+  state.githubOAuthClientId = typeof cfg.githubOAuthClientId === 'string' ? cfg.githubOAuthClientId : '';
   state.isDirty = false;
 
+  if (els.deviceClientId) els.deviceClientId.value = state.githubOAuthClientId;
   els.branchInput.value = state.branch;
   els.basepathInput.value = cfg.basePath || '';
   if (els.folderTemplateInput) els.folderTemplateInput.value = state.folderTemplate;
@@ -1443,6 +1775,10 @@ async function hydrateInitialState() {
   syncDirtyUI();
   syncFolderPresetUI();
   syncPlatformToggleUI();
+  syncRouteRepoSelect();
+  syncRouteFormForSelectedPlatform();
+  renderPlatformRoutes();
+  syncBackfillPlatformUI();
   updateAccountBar();
   updateConnectionBadge(Boolean(cfg.setupComplete && cfg.hasToken && cfg.owner && cfg.repo));
   updatePreview();
@@ -1582,7 +1918,41 @@ els.platformToggleGrid?.addEventListener('change', (e) => {
   markDirty();
 });
 
-// Backfill & README rebuild actions
+// Backfill, README rebuild, Device Flow, Routing & Settings Export/Import actions
+els.tabAuthPat?.addEventListener('click', () => switchAuthMode('pat'));
+els.tabAuthDevice?.addEventListener('click', () => switchAuthMode('device'));
+for (const tabBtn of [els.tabAuthPat, els.tabAuthDevice].filter(Boolean)) {
+  tabBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      switchAuthMode(tabBtn === els.tabAuthPat ? 'device' : 'pat', true);
+    }
+  });
+}
+els.startDeviceAuthBtn?.addEventListener('click', handleStartDeviceAuth);
+els.cancelDeviceAuthBtn?.addEventListener('click', handleCancelDeviceAuth);
+els.copyDeviceCodeBtn?.addEventListener('click', async () => {
+  const code = els.deviceUserCode?.textContent?.trim() || '';
+  if (!code || code === '----') return;
+  try {
+    await navigator.clipboard.writeText(code);
+    els.copyDeviceCodeBtn.textContent = 'Copied';
+    setTimeout(() => {
+      if (els.copyDeviceCodeBtn) els.copyDeviceCodeBtn.textContent = 'Copy Code';
+    }, 1500);
+  } catch {
+    // ignore clipboard errors
+  }
+});
+
+els.routePlatformSelect?.addEventListener('change', syncRouteFormForSelectedPlatform);
+els.routeApplyBtn?.addEventListener('click', handleApplyPlatformRoute);
+
+els.backfillPlatform?.addEventListener('change', () => {
+  setBackfillError('');
+  syncBackfillPlatformUI();
+});
+
 els.rebuildReadmeBtn?.addEventListener('click', handleRebuildRootReadme);
 els.backfillStartBtn?.addEventListener('click', handleStartBackfill);
 els.backfillPauseBtn?.addEventListener('click', () => {
@@ -1591,6 +1961,20 @@ els.backfillPauseBtn?.addEventListener('click', () => {
 });
 els.backfillCancelBtn?.addEventListener('click', () => {
   handleControlBackfill('cancel');
+});
+els.exportSettingsBtn?.addEventListener('click', handleExportSettings);
+els.importSettingsBtn?.addEventListener('click', () => {
+  els.importSettingsFile?.click();
+});
+els.importSettingsFile?.addEventListener('change', async (e) => {
+  const input = e.target;
+  const file = input instanceof HTMLInputElement ? input.files?.[0] : null;
+  if (file) {
+    await handleImportSettingsFile(file);
+  }
+  if (input instanceof HTMLInputElement) {
+    input.value = '';
+  }
 });
 
 // Inline 2-step Disconnect confirmation
@@ -1678,9 +2062,13 @@ els.prefStatsCommit.addEventListener('change', () => {
 });
 
 // Clean up polling and warn before leaving with unsaved changes
-window.addEventListener('pagehide', stopBackfillPolling);
+window.addEventListener('pagehide', () => {
+  stopBackfillPolling();
+  stopDeviceAuthPolling();
+});
 window.addEventListener('beforeunload', (e) => {
   stopBackfillPolling();
+  stopDeviceAuthPolling();
   if (!state.isDirty) return;
   e.preventDefault();
   e.returnValue = '';

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   LEETCODE_BACKFILL_SCRIPT,
+  clearBackfillCheckpoint,
   createBackfillManager,
   deduplicateCandidates,
   fetchLeetCodeAcceptedFromPage,
   isRateLimitError,
+  loadBackfillCheckpoint,
 } from '../src/background/backfill-engine.js';
 import { markSubmissionPushed } from '../src/shared/storage.js';
 
@@ -694,4 +696,76 @@ test('syncWithRetry honors retryAfterSeconds on secondary rate limit errors', as
   assert.equal(finalStatus.completed, 1);
   assert.equal(attempts, 2);
   assert.deepEqual(sleeps, [25000]);
+});
+
+test('backfill checkpoints persist remainingQueue and resumeFromCheckpoint completes seamlessly after restart', async () => {
+  const storageArea = createMemoryStorage();
+  storageArea.remove = async (key) => {
+    await storageArea.set({ [key]: null });
+  };
+
+  const pushedIds = [];
+  const snapshots = [];
+
+  const firstManager = createBackfillManager({
+    storageArea,
+    sleepFn: async () => {},
+    onCheckpoint: (cp) => {
+      if (cp) snapshots.push(structuredClone(cp));
+    },
+    syncFn: async (sub) => {
+      pushedIds.push(sub.submissionId);
+      // Pause right after item 2 so we can simulate an MV3 worker restart from checkpoint
+      if (pushedIds.length === 2) {
+        firstManager.pause();
+      }
+      return { ok: true, alreadySynced: false };
+    },
+  });
+
+  const items = [
+    makeSubmission({ submissionId: '1001', problemSlug: 'p1', problemTitle: 'P1' }),
+    makeSubmission({ submissionId: '1002', problemSlug: 'p2', problemTitle: 'P2' }),
+    makeSubmission({ submissionId: '1003', problemSlug: 'p3', problemTitle: 'P3' }),
+    makeSubmission({ submissionId: '1004', problemSlug: 'p4', problemTitle: 'P4' }),
+  ];
+
+  const runPromise = firstManager.start(items, { delayMs: 0 });
+  // Wait until paused after 2 items
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(firstManager.getStatus().status, 'paused');
+
+  const savedCheckpoint = await loadBackfillCheckpoint(storageArea);
+  assert.ok(savedCheckpoint, 'Checkpoint must be persisted in storage while paused');
+  assert.equal(savedCheckpoint.total, 4);
+  assert.equal(savedCheckpoint.completed, 2);
+  assert.deepEqual(
+    savedCheckpoint.remainingQueue.map((item) => item.submissionId),
+    ['1003', '1004']
+  );
+
+  // Simulate worker restart: create a brand-new manager and resume from checkpoint
+  const restartedManager = createBackfillManager({
+    storageArea,
+    sleepFn: async () => {},
+    syncFn: async (sub) => {
+      pushedIds.push(sub.submissionId);
+      return { ok: true, alreadySynced: false };
+    },
+  });
+
+  const resumedStatus = await restartedManager.resumeFromCheckpoint(savedCheckpoint);
+  assert.equal(resumedStatus.status, 'completed');
+  assert.equal(resumedStatus.total, 4);
+  assert.equal(resumedStatus.completed, 4);
+  assert.deepEqual(pushedIds, ['1001', '1002', '1003', '1004']);
+
+  // Checkpoint must be cleared once completed
+  const afterComplete = await loadBackfillCheckpoint(storageArea);
+  assert.equal(afterComplete, null);
+
+  // Clean up paused first manager
+  firstManager.cancel();
+  await runPromise;
+  await clearBackfillCheckpoint(storageArea);
 });

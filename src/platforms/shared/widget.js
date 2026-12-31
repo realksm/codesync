@@ -987,6 +987,7 @@
       try {
         const res = await sendToBackground(MESSAGE_TYPES.UPDATE_NOTE, {
           folderPath: currentSyncedEntry.folderPath,
+          platform,
           timeComplexity,
           spaceComplexity,
           notes,
@@ -1047,6 +1048,15 @@
       }
     }
 
+    function getTargetRepoLabel() {
+      const key = String(platform || '').trim().toLowerCase();
+      const route = currentConfig.platformRoutes?.[key];
+      if (route && route.owner && route.repo) {
+        return `${route.owner}/${route.repo}`;
+      }
+      return `${currentConfig.owner}/${currentConfig.repo}`;
+    }
+
     function renderDock() {
       if (isPlatformDisabled(currentConfig, platform)) {
         unmountUI();
@@ -1095,11 +1105,13 @@
         closeNotePopover();
       }
 
+      const targetRepoLabel = getTargetRepoLabel();
+
       if (isSyncing) {
         pushBtnEl.disabled = true;
         statusDotEl.className = 'cs-dot syncing';
         pushLabelEl.textContent = 'Syncing to GitHub...';
-        repoSubEl.textContent = `${currentConfig.owner}/${currentConfig.repo}`;
+        repoSubEl.textContent = targetRepoLabel;
         return;
       }
 
@@ -1107,7 +1119,7 @@
         pushBtnEl.disabled = false;
         statusDotEl.className = 'cs-dot syncing';
         pushLabelEl.textContent = 'Checking verdict...';
-        repoSubEl.textContent = `${currentConfig.owner}/${currentConfig.repo}`;
+        repoSubEl.textContent = targetRepoLabel;
         return;
       }
 
@@ -1128,7 +1140,7 @@
       } else {
         pushLabelEl.textContent = 'Push to GitHub';
       }
-      repoSubEl.textContent = `${currentConfig.owner}/${currentConfig.repo}`;
+      repoSubEl.textContent = targetRepoLabel;
     }
 
     function showToast({

@@ -8,17 +8,22 @@ export const STORAGE_KEYS = {
   PUSHED_SUBMISSIONS: 'codesync_pushed_submissions',
   STATS: 'codesync_stats',
   BACKFILL_STATUS: 'codesync_backfill_status',
+  BACKFILL_CHECKPOINT: 'codesync_backfill_checkpoint',
 };
+
+export const DEFAULT_GITHUB_OAUTH_CLIENT_ID = '';
 
 export const DEFAULT_CONFIG = {
   token: '',
   tokenWriteAccess: '',
+  githubOAuthClientId: DEFAULT_GITHUB_OAUTH_CLIENT_ID,
   username: '',
   avatarUrl: '',
   owner: '',
   repo: '',
   branch: 'main',
   basePath: '',
+  platformRoutes: {},
   autoPushOnAccepted: true,
   showFloatingButton: true,
   includeReadme: true,
@@ -51,6 +56,10 @@ export const MESSAGE_TYPES = {
   CONTROL_BACKFILL: 'CODESYNC_CONTROL_BACKFILL',
   REBUILD_ROOT_README: 'CODESYNC_REBUILD_ROOT_README',
   SYNC_HISTORY_FROM_GITHUB: 'CODESYNC_SYNC_HISTORY_FROM_GITHUB',
+  IMPORT_SETTINGS: 'CODESYNC_IMPORT_SETTINGS',
+  START_DEVICE_AUTH: 'CODESYNC_START_DEVICE_AUTH',
+  POLL_DEVICE_AUTH: 'CODESYNC_POLL_DEVICE_AUTH',
+  CANCEL_DEVICE_AUTH: 'CODESYNC_CANCEL_DEVICE_AUTH',
 };
 
 export const PAGE_BRIDGE = {
@@ -66,3 +75,4 @@ export const PAGE_BRIDGE = {
 
 export const MAX_HISTORY_ITEMS = 5000;
 export const MAX_DEDUP_IDS = 5000;
+export const MAX_RETRY_PAYLOADS = 20;

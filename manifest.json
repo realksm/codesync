@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CodeSync - Coding Platforms to GitHub",
   "short_name": "CodeSync",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360 to your GitHub repository.",
   "icons": {
     "16": "icons/icon16.png",
@@ -30,10 +30,14 @@
   },
   "permissions": [
     "storage",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "https://api.github.com/*",
+    "https://github.com/login/device/*",
+    "https://github.com/login/oauth/*",
+    "https://kenkoooo.com/atcoder/*",
     "https://leetcode.com/*",
     "https://www.geeksforgeeks.org/*",
     "https://practice.geeksforgeeks.org/*",
@@ -66,6 +70,7 @@
         "https://leetcode.com/*"
       ],
       "js": [
+        "src/platforms/shared/widget.js",
         "src/platforms/leetcode/content-script.js"
       ],
       "run_at": "document_idle",
@@ -278,34 +283,6 @@
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/icon32.png",
-        "icons/icon48.png",
-        "src/assets/logos/atcoder.svg",
-        "src/assets/logos/cses.svg",
-        "src/assets/logos/code360.svg"
-      ],
-      "matches": [
-        "https://leetcode.com/*",
-        "https://www.geeksforgeeks.org/*",
-        "https://practice.geeksforgeeks.org/*",
-        "https://codeforces.com/*",
-        "https://www.hackerrank.com/*",
-        "https://www.codechef.com/*",
-        "https://neetcode.io/*",
-        "https://takeuforward.org/*",
-        "https://www.takeuforward.org/*",
-        "https://tuf.plus/*",
-        "https://atcoder.jp/*",
-        "https://cses.fi/*",
-        "https://www.naukri.com/*",
-        "https://naukri.com/*",
-        "https://www.codingninjas.com/*"
-      ]
     }
   ]
 }

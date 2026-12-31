@@ -9,9 +9,22 @@ import {
   syncSubmission,
   updateSubmissionNote,
 } from '../src/background/sync-engine.js';
-import { DEFAULT_CONFIG, MAX_DEDUP_IDS, MAX_HISTORY_ITEMS, MESSAGE_TYPES } from '../src/shared/constants.js';
+import {
+  DEFAULT_CONFIG,
+  MAX_DEDUP_IDS,
+  MAX_HISTORY_ITEMS,
+  MAX_RETRY_PAYLOADS,
+  MESSAGE_TYPES,
+} from '../src/shared/constants.js';
 import { buildActivityHeatmap } from '../src/shared/review-scheduler.js';
-import { computeStats, getHistory, recordHistory, saveConfig } from '../src/shared/storage.js';
+import {
+  computeStats,
+  getHistory,
+  listConfiguredTargets,
+  recordHistory,
+  resolveTargetRepo,
+  saveConfig,
+} from '../src/shared/storage.js';
 
 function createMemoryStorage() {
   const store = new Map();
@@ -912,4 +925,240 @@ test('syncHistoryFromGithub restores missing problems from GitHub README.md beyo
   assert.equal(second.ok, true);
   assert.equal(second.added, 0);
   assert.equal(second.stats.totalSolved, 120);
+});
+
+test('syncSubmission serializes concurrent pushes via commit queue so root README.md never loses rows', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      setupComplete: true,
+      updateRootReadme: true,
+    },
+    storageArea
+  );
+
+  let currentReadme = '';
+  const commitOrder = [];
+  const clientFactory = () => ({
+    async getFileContent({ path }) {
+      if (path !== 'README.md') return null;
+      await new Promise((r) => setTimeout(r, 15));
+      return currentReadme || null;
+    },
+    async commitFiles({ files, message }) {
+      await new Promise((r) => setTimeout(r, 15));
+      const readmeFile = files.find((f) => f.path === 'README.md');
+      if (readmeFile) currentReadme = readmeFile.content;
+      commitOrder.push(message);
+      return {
+        commitSha: `sha_${commitOrder.length}`,
+        commitUrl: `https://github.com/alice/dsa/commit/sha_${commitOrder.length}`,
+        solutionUrl: `https://github.com/alice/dsa/blob/main/${files[0].path}`,
+      };
+    },
+  });
+
+  const [res1, res2] = await Promise.all([
+    syncSubmission(
+      {
+        platform: 'LeetCode',
+        submissionId: '5001',
+        problemId: '1',
+        problemTitle: 'Two Sum',
+        problemSlug: 'two-sum',
+        difficulty: 'Easy',
+        language: 'python3',
+        code: 'def twoSum(): pass',
+        status: 'Accepted',
+      },
+      { storageArea, clientFactory }
+    ),
+    syncSubmission(
+      {
+        platform: 'Codeforces',
+        submissionId: '5002',
+        problemId: '1950A',
+        problemTitle: 'Stair Peak or Neither',
+        problemSlug: '1950a',
+        difficulty: '800',
+        language: 'cpp',
+        code: 'int main() {}',
+        status: 'Accepted',
+      },
+      { storageArea, clientFactory }
+    ),
+  ]);
+
+  assert.equal(res1.ok, true);
+  assert.equal(res2.ok, true);
+  assert.equal(commitOrder.length, 2);
+  assert.match(currentReadme, /Two Sum/, 'Final README must retain first problem row');
+  assert.match(currentReadme, /Stair Peak or Neither/, 'Final README must include second problem row');
+});
+
+test('recordHistory caps full retryPayload retention to MAX_RETRY_PAYLOADS failed entries', async () => {
+  const storageArea = createMemoryStorage();
+  const totalFailed = MAX_RETRY_PAYLOADS + 5;
+
+  for (let i = 1; i <= totalFailed; i++) {
+    await recordHistory(
+      {
+        id: `failed:${i}`,
+        platform: 'LeetCode',
+        problemSlug: `prob-${i}`,
+        problemTitle: `Problem ${i}`,
+        status: 'failed',
+        error: 'Network error',
+        retryPayload: {
+          platform: 'LeetCode',
+          problemSlug: `prob-${i}`,
+          code: `print(${i})`,
+        },
+        timestamp: 1700000000000 + i * 1000,
+      },
+      storageArea
+    );
+  }
+
+  const history = await getHistory(storageArea);
+  assert.equal(history.length, totalFailed);
+  const withRetry = history.filter((item) => Boolean(item.retryPayload));
+  assert.equal(withRetry.length, MAX_RETRY_PAYLOADS);
+  // Newest entries keep retryPayload; oldest 5 have it stripped while preserving metadata
+  assert.ok(history[0].retryPayload, 'Newest failed entry must keep retryPayload');
+  assert.equal(history[totalFailed - 1].retryPayload, undefined);
+  assert.equal(history[totalFailed - 1].error, 'Network error');
+});
+
+test('per-platform repo routing directs commits, batch backfill, and GitHub README sync to platform-specific repos/branches', async () => {
+  const storageArea = createMemoryStorage();
+  const cfg = await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa-interview',
+      branch: 'main',
+      basePath: '',
+      platformRoutes: {
+        codeforces: { owner: 'alice', repo: 'cp-archive', branch: 'cp', basePath: 'cf' },
+        atcoder: { owner: '', repo: '', branch: 'atcoder-branch', basePath: '' },
+      },
+      setupComplete: true,
+      updateRootReadme: true,
+    },
+    storageArea
+  );
+
+  // Unit checks for resolveTargetRepo & listConfiguredTargets
+  const lcTarget = resolveTargetRepo(cfg, 'LeetCode');
+  assert.deepEqual(lcTarget, {
+    owner: 'alice',
+    repo: 'dsa-interview',
+    branch: 'main',
+    basePath: '',
+    isOverride: false,
+  });
+
+  const cfTarget = resolveTargetRepo(cfg, 'Codeforces');
+  assert.deepEqual(cfTarget, {
+    owner: 'alice',
+    repo: 'cp-archive',
+    branch: 'cp',
+    basePath: 'cf',
+    isOverride: true,
+  });
+
+  const acTarget = resolveTargetRepo(cfg, 'AtCoder');
+  assert.equal(acTarget.repo, 'dsa-interview');
+  assert.equal(acTarget.branch, 'atcoder-branch');
+  assert.equal(acTarget.isOverride, true);
+
+  const targets = listConfiguredTargets(cfg);
+  assert.equal(targets.length, 3);
+
+  const commitsByRepo = [];
+  const readmes = new Map();
+  const clientFactory = () => ({
+    async getFileContent({ owner, repo, branch, path }) {
+      if (path !== 'README.md') return null;
+      return readmes.get(`${owner}/${repo}@${branch}`) || null;
+    },
+    async commitFiles({ owner, repo, branch, files }) {
+      commitsByRepo.push({ owner, repo, branch, paths: files.map((f) => f.path) });
+      const readme = files.find((f) => f.path === 'README.md');
+      if (readme) readmes.set(`${owner}/${repo}@${branch}`, readme.content);
+      return {
+        commitSha: `sha_${commitsByRepo.length}`,
+        commitUrl: `https://github.com/${owner}/${repo}/commit/sha_${commitsByRepo.length}`,
+        solutionUrl: `https://github.com/${owner}/${repo}/blob/${branch}/${files[0].path}`,
+      };
+    },
+  });
+
+  const cfRes = await syncSubmission(
+    {
+      platform: 'Codeforces',
+      submissionId: 'cf-99',
+      problemId: '1950A',
+      problemTitle: 'Stair Peak or Neither',
+      problemSlug: '1950a-stair',
+      difficulty: '800',
+      language: 'cpp',
+      code: 'int main() {}',
+      status: 'Accepted',
+    },
+    { storageArea, clientFactory }
+  );
+
+  assert.equal(cfRes.ok, true);
+  assert.equal(cfRes.entry.repoFullName, 'alice/cp-archive');
+  assert.equal(cfRes.entry.branch, 'cp');
+  assert.ok(cfRes.solutionPath.startsWith('cf/Codeforces/'));
+  assert.equal(commitsByRepo[0].repo, 'cp-archive');
+  assert.equal(commitsByRepo[0].branch, 'cp');
+
+  // Batch backfill with mixed LeetCode + Codeforces splits commits across each target repo
+  const batchRes = await syncBatchSubmissions(
+    [
+      {
+        platform: 'LeetCode',
+        submissionId: 'lc-200',
+        problemId: '1',
+        problemTitle: 'Two Sum',
+        problemSlug: 'two-sum',
+        difficulty: 'Easy',
+        language: 'python3',
+        code: 'class Solution: pass',
+        status: 'Accepted',
+      },
+      {
+        platform: 'Codeforces',
+        submissionId: 'cf-201',
+        problemId: '1950B',
+        problemTitle: 'Upscaling',
+        problemSlug: '1950b-upscaling',
+        difficulty: '800',
+        language: 'cpp',
+        code: 'int main() { return 0; }',
+        status: 'Accepted',
+      },
+    ],
+    { storageArea, clientFactory, sleepFn: async () => {} }
+  );
+
+  assert.equal(batchRes.ok, true);
+  assert.equal(batchRes.imported, 2);
+  assert.equal(batchRes.commits.length, 2);
+  assert.ok(commitsByRepo.some((c) => c.repo === 'dsa-interview' && c.branch === 'main'));
+  assert.ok(commitsByRepo.some((c) => c.repo === 'cp-archive' && c.branch === 'cp'));
+
+  // Clear local history and confirm syncHistoryFromGithub restores problems from BOTH repos
+  await storageArea.set({ codesync_history: [] });
+  const syncRes = await syncHistoryFromGithub({ storageArea, clientFactory });
+  assert.equal(syncRes.ok, true);
+  assert.equal(syncRes.stats.totalSolved, 3);
 });

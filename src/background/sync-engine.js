@@ -21,15 +21,30 @@ import {
   getConfig,
   getHistory,
   isSubmissionPushed,
+  listConfiguredTargets,
   markSubmissionPushed,
   mergeHistoryEntries,
   recordHistory,
+  resolveTargetRepo,
 } from '../shared/storage.js';
 import { normalizeSubmission } from '../platforms/platform-registry.js';
 import { createGitHubClient } from './github-client.js';
 
 /** Tracks submission dedup keys currently being pushed to prevent concurrent races. */
 const inFlightDedupKeys = new Set();
+
+/**
+ * Sequential commit mutex so concurrent multi-tab syncs, Save Note updates,
+ * batch chunks, and README rebuilds never read stale README.md or race on HEAD.
+ */
+let commitQueueTail = Promise.resolve();
+
+function enqueueCommit(task) {
+  const run = () => Promise.resolve().then(task);
+  const next = commitQueueTail.then(run, run);
+  commitQueueTail = next.catch(() => {});
+  return next;
+}
 
 function ensureTrailingNewline(content) {
   if (!content) return '';
@@ -171,8 +186,17 @@ export async function syncSubmission(
       }
     }
 
+    const target = resolveTargetRepo(config, submission.platform);
+    if (!target.owner || !target.repo) {
+      return {
+        ok: false,
+        code: 'NOT_CONFIGURED',
+        error: 'GitHub repository is not configured yet. Click to open CodeSync setup.',
+      };
+    }
+
     const pathOptions = {
-      basePath: config.basePath,
+      basePath: target.basePath,
       folderPreset: config.folderPreset,
       folderTemplate: config.folderTemplate,
     };
@@ -201,153 +225,157 @@ export async function syncSubmission(
       language: paths.languageInfo.name,
       solutionPath: paths.solutionPath,
       folderPath: paths.folderPath,
-      repoFullName: `${config.owner}/${config.repo}`,
-      branch: config.branch,
+      repoFullName: `${target.owner}/${target.repo}`,
+      branch: target.branch,
       runtime: submission.runtime,
       memory: submission.memory,
       isManual: submission.isManual,
       timestamp: effectiveTimestamp,
     };
 
-    try {
-      const client = clientFactory(config.token);
-      const branch = config.branch || 'main';
+    return await enqueueCommit(async () => {
+      try {
+        const client = clientFactory(config.token);
+        const owner = target.owner;
+        const repo = target.repo;
+        const branch = target.branch || 'main';
 
-      if (config.keepMultipleApproaches && typeof client.listDirectory === 'function') {
-        let existingFiles = [];
-        try {
-          existingFiles = await client.listDirectory({
-            owner: config.owner,
-            repo: config.repo,
-            branch,
-            path: paths.folderPath,
-          });
-        } catch {
-          // Non-fatal: fall back to default solution filename if listing fails transiently
-          existingFiles = [];
-        }
-
-        const nextFilename = pickNextSolutionFilename(
-          existingFiles,
-          paths.solutionFilename,
-          paths.languageInfo.ext
-        );
-        if (nextFilename !== paths.solutionFilename) {
-          paths = buildSubmissionPaths(submission, {
-            ...pathOptions,
-            solutionFilename: nextFilename,
-          });
-          baseEntry.solutionPath = paths.solutionPath;
-          baseEntry.folderPath = paths.folderPath;
-        }
-      }
-
-      const files = [
-        {
-          path: paths.solutionPath,
-          content: ensureTrailingNewline(submission.code),
-        },
-      ];
-
-      if (config.includeReadme) {
-        files.push({
-          path: paths.readmePath,
-          content: buildProblemReadme(submission),
-        });
-      }
-
-      if (config.updateRootReadme !== false) {
-        let existingRootReadme = null;
-        if (typeof client.getFileContent === 'function') {
+        if (config.keepMultipleApproaches && typeof client.listDirectory === 'function') {
+          let existingFiles = [];
           try {
-            existingRootReadme = await client.getFileContent({
-              owner: config.owner,
-              repo: config.repo,
+            existingFiles = await client.listDirectory({
+              owner,
+              repo,
               branch,
-              path: 'README.md',
+              path: paths.folderPath,
             });
           } catch {
-            // Non-fatal: fall back to generating fresh dashboard if read fails transiently
-            existingRootReadme = null;
+            // Non-fatal: fall back to default solution filename if listing fails transiently
+            existingFiles = [];
+          }
+
+          const nextFilename = pickNextSolutionFilename(
+            existingFiles,
+            paths.solutionFilename,
+            paths.languageInfo.ext
+          );
+          if (nextFilename !== paths.solutionFilename) {
+            paths = buildSubmissionPaths(submission, {
+              ...pathOptions,
+              solutionFilename: nextFilename,
+            });
+            baseEntry.solutionPath = paths.solutionPath;
+            baseEntry.folderPath = paths.folderPath;
           }
         }
 
-        const nextRootReadme = updateRootReadmeContent(existingRootReadme, {
-          platform: submission.platform,
-          problemId: submission.problemId,
-          problemTitle: submission.problemTitle,
-          problemSlug: submission.problemSlug,
-          problemUrl: submission.problemUrl,
-          difficulty: submission.difficulty,
-          language: submission.language,
-          runtime: submission.runtime,
+        const files = [
+          {
+            path: paths.solutionPath,
+            content: ensureTrailingNewline(submission.code),
+          },
+        ];
+
+        if (config.includeReadme) {
+          files.push({
+            path: paths.readmePath,
+            content: buildProblemReadme(submission),
+          });
+        }
+
+        if (config.updateRootReadme !== false) {
+          let existingRootReadme = null;
+          if (typeof client.getFileContent === 'function') {
+            try {
+              existingRootReadme = await client.getFileContent({
+                owner,
+                repo,
+                branch,
+                path: 'README.md',
+              });
+            } catch {
+              // Non-fatal: fall back to generating fresh dashboard if read fails transiently
+              existingRootReadme = null;
+            }
+          }
+
+          const nextRootReadme = updateRootReadmeContent(existingRootReadme, {
+            platform: submission.platform,
+            problemId: submission.problemId,
+            problemTitle: submission.problemTitle,
+            problemSlug: submission.problemSlug,
+            problemUrl: submission.problemUrl,
+            difficulty: submission.difficulty,
+            language: submission.language,
+            runtime: submission.runtime,
+            solutionPath: paths.solutionPath,
+            solutionFilename: paths.solutionFilename,
+            folderPath: paths.folderPath,
+          });
+
+          files.push({
+            path: 'README.md',
+            content: nextRootReadme,
+          });
+        }
+
+        const result = await client.commitFiles({
+          owner,
+          repo,
+          branch,
+          files,
+          message: commitMessage,
+          ...(commitAuthor ? { author: commitAuthor } : {}),
+        });
+
+        if (dedupKey) {
+          await markSubmissionPushed(dedupKey, storageArea);
+        }
+
+        const successEntry = {
+          ...baseEntry,
+          status: 'synced',
+          commitSha: result.commitSha,
+          commitUrl: result.commitUrl,
+          solutionUrl: result.solutionUrl,
+          error: '',
+        };
+
+        await recordHistory(successEntry, storageArea);
+
+        return {
+          ok: true,
+          alreadySynced: false,
+          commitSha: result.commitSha,
+          commitUrl: result.commitUrl,
+          solutionUrl: result.solutionUrl,
           solutionPath: paths.solutionPath,
-          solutionFilename: paths.solutionFilename,
           folderPath: paths.folderPath,
-        });
+          entry: successEntry,
+        };
+      } catch (err) {
+        const errorMessage = err?.message || 'Unknown error while pushing to GitHub.';
+        const failedEntry = {
+          ...baseEntry,
+          status: 'failed',
+          error: errorMessage,
+          retryPayload: submission,
+        };
 
-        files.push({
-          path: 'README.md',
-          content: nextRootReadme,
-        });
+        await recordHistory(failedEntry, storageArea);
+
+        return {
+          ok: false,
+          status: err?.status ?? 0,
+          code: err?.status ? `GITHUB_${err.status}` : 'SYNC_FAILED',
+          error: errorMessage,
+          isRateLimit: Boolean(err?.isRateLimit),
+          retryAfterSeconds: err?.retryAfterSeconds ?? null,
+          retryAfterMs: err?.retryAfterMs ?? null,
+          entry: failedEntry,
+        };
       }
-
-      const result = await client.commitFiles({
-        owner: config.owner,
-        repo: config.repo,
-        branch,
-        files,
-        message: commitMessage,
-        ...(commitAuthor ? { author: commitAuthor } : {}),
-      });
-
-      if (dedupKey) {
-        await markSubmissionPushed(dedupKey, storageArea);
-      }
-
-      const successEntry = {
-        ...baseEntry,
-        status: 'synced',
-        commitSha: result.commitSha,
-        commitUrl: result.commitUrl,
-        solutionUrl: result.solutionUrl,
-        error: '',
-      };
-
-      await recordHistory(successEntry, storageArea);
-
-      return {
-        ok: true,
-        alreadySynced: false,
-        commitSha: result.commitSha,
-        commitUrl: result.commitUrl,
-        solutionUrl: result.solutionUrl,
-        solutionPath: paths.solutionPath,
-        folderPath: paths.folderPath,
-        entry: successEntry,
-      };
-    } catch (err) {
-      const errorMessage = err?.message || 'Unknown error while pushing to GitHub.';
-      const failedEntry = {
-        ...baseEntry,
-        status: 'failed',
-        error: errorMessage,
-        retryPayload: submission,
-      };
-
-      await recordHistory(failedEntry, storageArea);
-
-      return {
-        ok: false,
-        status: err?.status ?? 0,
-        code: err?.status ? `GITHUB_${err.status}` : 'SYNC_FAILED',
-        error: errorMessage,
-        isRateLimit: Boolean(err?.isRateLimit),
-        retryAfterSeconds: err?.retryAfterSeconds ?? null,
-        retryAfterMs: err?.retryAfterMs ?? null,
-        entry: failedEntry,
-      };
-    }
+    });
   } finally {
     if (shouldLock) {
       inFlightDedupKeys.delete(dedupKey);
@@ -370,7 +398,15 @@ export async function syncSubmission(
  * @param {typeof createGitHubClient} [deps.clientFactory]
  */
 export async function updateSubmissionNote(
-  { folderPath, timeComplexity = '', spaceComplexity = '', notes = '' } = {},
+  {
+    folderPath,
+    timeComplexity = '',
+    spaceComplexity = '',
+    notes = '',
+    platform = '',
+    repoFullName = '',
+    branch: branchOverride = '',
+  } = {},
   { storageArea = chrome.storage.local, clientFactory = createGitHubClient } = {}
 ) {
   const config = await getConfig(storageArea);
@@ -412,46 +448,58 @@ export async function updateSubmissionNote(
 
   const normalizedFolder = folderSegments.join('/');
   const readmePath = `${normalizedFolder}/README.md`;
-  const branch = config.branch || 'main';
-
-  try {
-    const client = clientFactory(config.token);
-    let existingReadme = null;
-    if (typeof client.getFileContent === 'function') {
-      existingReadme = await client.getFileContent({
-        owner: config.owner,
-        repo: config.repo,
-        branch,
-        path: readmePath,
-      });
+  const resolvedRoute = resolveTargetRepo(config, platform);
+  let owner = resolvedRoute.owner || config.owner;
+  let repo = resolvedRoute.repo || config.repo;
+  if (repoFullName && repoFullName.includes('/')) {
+    const [o, r] = repoFullName.split('/');
+    if (o && r) {
+      owner = o.trim();
+      repo = r.trim();
     }
-
-    const nextReadme = upsertApproachSection(existingReadme || '', approachNotes);
-    const problemFolderLabel = folderSegments[folderSegments.length - 1] || normalizedFolder;
-    const message = `docs: update approach notes for ${problemFolderLabel}`;
-
-    const result = await client.commitFiles({
-      owner: config.owner,
-      repo: config.repo,
-      branch,
-      files: [{ path: readmePath, content: nextReadme }],
-      message,
-    });
-
-    return {
-      ok: true,
-      readmePath,
-      commitSha: result.commitSha,
-      commitUrl: result.commitUrl,
-      readmeUrl: result.solutionUrl,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      code: err?.status ? `GITHUB_${err.status}` : 'UPDATE_NOTE_FAILED',
-      error: err?.message || 'Failed to update approach notes on GitHub.',
-    };
   }
+  const branch = String(branchOverride || resolvedRoute.branch || config.branch || 'main').trim() || 'main';
+
+  return enqueueCommit(async () => {
+    try {
+      const client = clientFactory(config.token);
+      let existingReadme = null;
+      if (typeof client.getFileContent === 'function') {
+        existingReadme = await client.getFileContent({
+          owner,
+          repo,
+          branch,
+          path: readmePath,
+        });
+      }
+
+      const nextReadme = upsertApproachSection(existingReadme || '', approachNotes);
+      const problemFolderLabel = folderSegments[folderSegments.length - 1] || normalizedFolder;
+      const message = `docs: update approach notes for ${problemFolderLabel}`;
+
+      const result = await client.commitFiles({
+        owner,
+        repo,
+        branch,
+        files: [{ path: readmePath, content: nextReadme }],
+        message,
+      });
+
+      return {
+        ok: true,
+        readmePath,
+        commitSha: result.commitSha,
+        commitUrl: result.commitUrl,
+        readmeUrl: result.solutionUrl,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        code: err?.status ? `GITHUB_${err.status}` : 'UPDATE_NOTE_FAILED',
+        error: err?.message || 'Failed to update approach notes on GitHub.',
+      };
+    }
+  });
 }
 
 function sleepWithAbort(ms, signal) {
@@ -514,19 +562,13 @@ export async function syncBatchSubmissions(
   }
 
   const client = clientFactory(config.token);
-  const branch = config.branch || 'main';
-  const pathOptions = {
-    basePath: config.basePath,
-    folderPreset: config.folderPreset,
-    folderTemplate: config.folderTemplate,
-  };
-
   let imported = 0;
   let skipped = 0;
   const commits = [];
   const safeChunkSize = Math.max(1, Math.min(80, Math.floor(Number(chunkSize) || 40)));
 
-  const eligible = [];
+  /** @type {Map<string, { target: ReturnType<typeof resolveTargetRepo>, items: Array<{ submission: object, dedupKey: string, basePath: string }> }>} */
+  const groupsByTarget = new Map();
   for (const raw of list) {
     const normalized = normalizeSubmission(raw);
     const submission =
@@ -544,188 +586,211 @@ export async function syncBatchSubmissions(
       skipped += 1;
       continue;
     }
-    eligible.push({ submission, dedupKey });
+    const target = resolveTargetRepo(config, submission.platform);
+    const groupKey = `${target.owner.toLowerCase()}/${target.repo.toLowerCase()}@${target.branch}`;
+    if (!groupsByTarget.has(groupKey)) {
+      groupsByTarget.set(groupKey, { target, items: [] });
+    }
+    groupsByTarget.get(groupKey).items.push({ submission, dedupKey, basePath: target.basePath });
   }
 
-  if (eligible.length === 0) {
+  const targetGroups = [...groupsByTarget.values()];
+  if (targetGroups.length === 0) {
     return { ok: true, imported: 0, skipped, commits: [] };
   }
 
-  for (let start = 0; start < eligible.length; start += safeChunkSize) {
-    const chunk = eligible.slice(start, start + safeChunkSize);
-    const fileMap = new Map();
-    const pendingEntries = [];
+  for (const group of targetGroups) {
+    const { owner, repo, branch } = group.target;
+    const eligible = group.items;
 
-    let rootReadmeContent = null;
-    if (config.updateRootReadme !== false && typeof client.getFileContent === 'function') {
-      try {
-        rootReadmeContent = await client.getFileContent({
-          owner: config.owner,
-          repo: config.repo,
-          branch,
-          path: 'README.md',
-        });
-      } catch {
-        rootReadmeContent = null;
-      }
-    }
+    for (let start = 0; start < eligible.length; start += safeChunkSize) {
+      const chunk = eligible.slice(start, start + safeChunkSize);
+      const chunkOutcome = await enqueueCommit(async () => {
+        const fileMap = new Map();
+        const pendingEntries = [];
 
-    for (const { submission, dedupKey } of chunk) {
-      let paths = buildSubmissionPaths(submission, pathOptions);
-      if (config.keepMultipleApproaches && fileMap.has(paths.solutionPath)) {
-        const existingInFolder = [...fileMap.keys()]
-          .filter((p) => p.startsWith(`${paths.folderPath}/`))
-          .map((p) => p.slice(paths.folderPath.length + 1));
-        const nextName = pickNextSolutionFilename(
-          existingInFolder,
-          paths.solutionFilename,
-          paths.languageInfo.ext
-        );
-        paths = buildSubmissionPaths(submission, { ...pathOptions, solutionFilename: nextName });
-      }
+        let rootReadmeContent = null;
+        if (config.updateRootReadme !== false && typeof client.getFileContent === 'function') {
+          try {
+            rootReadmeContent = await client.getFileContent({
+              owner,
+              repo,
+              branch,
+              path: 'README.md',
+            });
+          } catch {
+            rootReadmeContent = null;
+          }
+        }
 
-      fileMap.set(paths.solutionPath, ensureTrailingNewline(submission.code));
-      if (config.includeReadme) {
-        fileMap.set(paths.readmePath, buildProblemReadme(submission));
-      }
+        for (const { submission, dedupKey, basePath } of chunk) {
+          const pathOptions = {
+            basePath,
+            folderPreset: config.folderPreset,
+            folderTemplate: config.folderTemplate,
+          };
+          let paths = buildSubmissionPaths(submission, pathOptions);
+          if (config.keepMultipleApproaches && fileMap.has(paths.solutionPath)) {
+            const existingInFolder = [...fileMap.keys()]
+              .filter((p) => p.startsWith(`${paths.folderPath}/`))
+              .map((p) => p.slice(paths.folderPath.length + 1));
+            const nextName = pickNextSolutionFilename(
+              existingInFolder,
+              paths.solutionFilename,
+              paths.languageInfo.ext
+            );
+            paths = buildSubmissionPaths(submission, { ...pathOptions, solutionFilename: nextName });
+          }
 
-      if (config.updateRootReadme !== false) {
-        rootReadmeContent = updateRootReadmeContent(rootReadmeContent, {
-          platform: submission.platform,
-          problemId: submission.problemId,
-          problemTitle: submission.problemTitle,
-          problemSlug: submission.problemSlug,
-          problemUrl: submission.problemUrl,
-          difficulty: submission.difficulty,
-          language: submission.language,
-          runtime: submission.runtime,
-          solutionPath: paths.solutionPath,
-          solutionFilename: paths.solutionFilename,
-          folderPath: paths.folderPath,
-        });
-      }
+          fileMap.set(paths.solutionPath, ensureTrailingNewline(submission.code));
+          if (config.includeReadme) {
+            fileMap.set(paths.readmePath, buildProblemReadme(submission));
+          }
 
-      const rawTs = Number(submission.timestamp);
-      const effectiveTimestamp = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
-      const entryId =
-        dedupKey || `${submission.platform.toLowerCase()}:${submission.problemSlug}:${effectiveTimestamp}`;
-
-      pendingEntries.push({
-        dedupKey,
-        entry: {
-          id: entryId,
-          dedupKey,
-          platform: submission.platform,
-          problemId: submission.problemId,
-          problemTitle: submission.problemTitle,
-          problemSlug: submission.problemSlug,
-          problemUrl: submission.problemUrl,
-          difficulty: normalizeDifficulty(submission.difficulty),
-          language: paths.languageInfo.name,
-          solutionPath: paths.solutionPath,
-          folderPath: paths.folderPath,
-          repoFullName: `${config.owner}/${config.repo}`,
-          branch,
-          runtime: submission.runtime,
-          memory: submission.memory,
-          isManual: true,
-          timestamp: effectiveTimestamp,
-          status: 'synced',
-          error: '',
-        },
-      });
-    }
-
-    if (config.updateRootReadme !== false && typeof rootReadmeContent === 'string') {
-      fileMap.set('README.md', rootReadmeContent);
-    }
-
-    const files = [...fileMap.entries()].map(([path, content]) => ({ path, content }));
-    const platformLabel = chunk[0]?.submission?.platform || 'LeetCode';
-    const batchLabel =
-      eligible.length > safeChunkSize
-        ? ` (${Math.floor(start / safeChunkSize) + 1}/${Math.ceil(eligible.length / safeChunkSize)})`
-        : '';
-    const message = `feat(${platformLabel}): backfill ${chunk.length} accepted ${chunk.length === 1 ? 'solution' : 'solutions'}${batchLabel}`;
-
-    let result = null;
-    let commitError = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (signal?.aborted) {
-        return { ok: false, cancelled: true, error: 'Cancelled', imported, skipped, commits };
-      }
-      if (typeof onProgress === 'function') {
-        onProgress({
-          currentProblem: `Committing batch of ${chunk.length} solutions${batchLabel}...`,
-        });
-      }
-      try {
-        result = await client.commitFiles({
-          owner: config.owner,
-          repo: config.repo,
-          branch,
-          files,
-          message,
-        });
-        commitError = null;
-        break;
-      } catch (err) {
-        commitError = err;
-        if (isBatchRateLimitError(err) && attempt < 2 && !signal?.aborted) {
-          const waitSec = Math.min(
-            180,
-            Math.max(5, Number(err.retryAfterSeconds) || 30 * (attempt + 1))
-          );
-          if (typeof onProgress === 'function') {
-            onProgress({
-              currentProblem: `GitHub rate limit - waiting ${waitSec}s before retrying batch${batchLabel}...`,
+          if (config.updateRootReadme !== false) {
+            rootReadmeContent = updateRootReadmeContent(rootReadmeContent, {
+              platform: submission.platform,
+              problemId: submission.problemId,
+              problemTitle: submission.problemTitle,
+              problemSlug: submission.problemSlug,
+              problemUrl: submission.problemUrl,
+              difficulty: submission.difficulty,
+              language: submission.language,
+              runtime: submission.runtime,
+              solutionPath: paths.solutionPath,
+              solutionFilename: paths.solutionFilename,
+              folderPath: paths.folderPath,
             });
           }
-          await sleepFn(waitSec * 1000, signal);
-          continue;
+
+          const rawTs = Number(submission.timestamp);
+          const effectiveTimestamp = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
+          const entryId =
+            dedupKey || `${submission.platform.toLowerCase()}:${submission.problemSlug}:${effectiveTimestamp}`;
+
+          pendingEntries.push({
+            dedupKey,
+            entry: {
+              id: entryId,
+              dedupKey,
+              platform: submission.platform,
+              problemId: submission.problemId,
+              problemTitle: submission.problemTitle,
+              problemSlug: submission.problemSlug,
+              problemUrl: submission.problemUrl,
+              difficulty: normalizeDifficulty(submission.difficulty),
+              language: paths.languageInfo.name,
+              solutionPath: paths.solutionPath,
+              folderPath: paths.folderPath,
+              repoFullName: `${owner}/${repo}`,
+              branch,
+              runtime: submission.runtime,
+              memory: submission.memory,
+              isManual: true,
+              timestamp: effectiveTimestamp,
+              status: 'synced',
+              error: '',
+            },
+          });
         }
-        break;
+
+        if (config.updateRootReadme !== false && typeof rootReadmeContent === 'string') {
+          fileMap.set('README.md', rootReadmeContent);
+        }
+
+        const files = [...fileMap.entries()].map(([path, content]) => ({ path, content }));
+        const platformLabel = chunk[0]?.submission?.platform || 'LeetCode';
+        const batchLabel =
+          eligible.length > safeChunkSize
+            ? ` (${Math.floor(start / safeChunkSize) + 1}/${Math.ceil(eligible.length / safeChunkSize)})`
+            : '';
+        const message = `feat(${platformLabel}): backfill ${chunk.length} accepted ${chunk.length === 1 ? 'solution' : 'solutions'}${batchLabel}`;
+
+        let result = null;
+        let commitError = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (signal?.aborted) {
+            return { ok: false, cancelled: true, error: 'Cancelled', imported, skipped, commits };
+          }
+          if (typeof onProgress === 'function') {
+            onProgress({
+              currentProblem: `Committing batch of ${chunk.length} solutions${batchLabel}...`,
+            });
+          }
+          try {
+            result = await client.commitFiles({
+              owner,
+              repo,
+              branch,
+              files,
+              message,
+            });
+            commitError = null;
+            break;
+          } catch (err) {
+            commitError = err;
+            if (isBatchRateLimitError(err) && attempt < 2 && !signal?.aborted) {
+              const waitSec = Math.min(
+                180,
+                Math.max(5, Number(err.retryAfterSeconds) || 30 * (attempt + 1))
+              );
+              if (typeof onProgress === 'function') {
+                onProgress({
+                  currentProblem: `GitHub rate limit - waiting ${waitSec}s before retrying batch${batchLabel}...`,
+                });
+              }
+              await sleepFn(waitSec * 1000, signal);
+              continue;
+            }
+            break;
+          }
+        }
+
+        if (commitError || !result) {
+          return {
+            ok: false,
+            status: commitError?.status ?? 0,
+            code: commitError?.status ? `GITHUB_${commitError.status}` : 'BATCH_COMMIT_FAILED',
+            isRateLimit: Boolean(commitError?.isRateLimit),
+            retryAfterSeconds: commitError?.retryAfterSeconds ?? null,
+            error: commitError?.message || 'Failed to commit backfill batch to GitHub.',
+            imported,
+            skipped,
+            commits,
+          };
+        }
+
+        commits.push(result.commitSha);
+
+        for (const item of pendingEntries) {
+          if (item.dedupKey) {
+            await markSubmissionPushed(item.dedupKey, storageArea);
+          }
+          await recordHistory(
+            {
+              ...item.entry,
+              commitSha: result.commitSha,
+              commitUrl: result.commitUrl,
+              solutionUrl: `https://github.com/${owner}/${repo}/blob/${encodeURIComponent(branch)}/${item.entry.solutionPath}`,
+            },
+            storageArea
+          );
+          imported += 1;
+        }
+
+        if (typeof onProgress === 'function') {
+          onProgress({ completed: imported, skipped, chunkCompleted: chunk.length });
+        }
+        return { ok: true };
+      });
+
+      if (!chunkOutcome.ok) {
+        return chunkOutcome;
       }
-    }
 
-    if (commitError || !result) {
-      return {
-        ok: false,
-        status: commitError?.status ?? 0,
-        code: commitError?.status ? `GITHUB_${commitError.status}` : 'BATCH_COMMIT_FAILED',
-        isRateLimit: Boolean(commitError?.isRateLimit),
-        retryAfterSeconds: commitError?.retryAfterSeconds ?? null,
-        error: commitError?.message || 'Failed to commit backfill batch to GitHub.',
-        imported,
-        skipped,
-        commits,
-      };
-    }
-
-    commits.push(result.commitSha);
-
-    for (const item of pendingEntries) {
-      if (item.dedupKey) {
-        await markSubmissionPushed(item.dedupKey, storageArea);
+      if (start + safeChunkSize < eligible.length && !signal?.aborted) {
+        await sleepFn(1500, signal);
       }
-      await recordHistory(
-        {
-          ...item.entry,
-          commitSha: result.commitSha,
-          commitUrl: result.commitUrl,
-          solutionUrl: `https://github.com/${config.owner}/${config.repo}/blob/${encodeURIComponent(branch)}/${item.entry.solutionPath}`,
-        },
-        storageArea
-      );
-      imported += 1;
-    }
-
-    if (typeof onProgress === 'function') {
-      onProgress({ completed: imported, skipped });
-    }
-
-    if (start + safeChunkSize < eligible.length && !signal?.aborted) {
-      await sleepFn(1500, signal);
     }
   }
 
@@ -756,83 +821,126 @@ export async function rebuildRootReadme({
     };
   }
 
-  const history = await getHistory(storageArea);
-  const syncedEntries = history
-    .filter((item) => item && item.status === 'synced' && (item.solutionPath || item.folderPath))
-    .slice()
-    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+  return enqueueCommit(async () => {
+    const history = await getHistory(storageArea);
+    const syncedEntries = history
+      .filter((item) => item && item.status === 'synced' && (item.solutionPath || item.folderPath))
+      .slice()
+      .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
 
-  const client = clientFactory(config.token);
-  const branch = config.branch || 'main';
-
-  let existingReadme = null;
-  if (typeof client.getFileContent === 'function') {
-    try {
-      existingReadme = await client.getFileContent({
-        owner: config.owner,
-        repo: config.repo,
-        branch,
-        path: 'README.md',
-      });
-    } catch {
-      existingReadme = null;
+    if (syncedEntries.length === 0) {
+      return {
+        ok: false,
+        code: 'NO_SYNCED_PROBLEMS',
+        error: 'No synced submissions found yet. Sync or import at least one solution first.',
+      };
     }
-  }
 
-  let nextReadme = existingReadme || '';
-  for (const item of syncedEntries) {
-    const solPath = String(item.solutionPath || '').trim();
-    const folderPath =
-      String(item.folderPath || '').trim() ||
-      (solPath.includes('/') ? solPath.slice(0, solPath.lastIndexOf('/')) : '');
-    const solutionFilename = solPath ? solPath.split('/').pop() : '';
+    const client = clientFactory(config.token);
+    const defaultBranch = config.branch || 'main';
 
-    nextReadme = updateRootReadmeContent(nextReadme, {
-      platform: item.platform || 'LeetCode',
-      problemId: item.problemId || '',
-      problemTitle: item.problemTitle || item.problemSlug || 'Untitled',
-      problemSlug: item.problemSlug || '',
-      problemUrl: item.problemUrl || '',
-      difficulty: item.difficulty || 'Unrated',
-      language: item.language || 'text',
-      runtime: item.runtime || '',
-      solutionPath: solPath || `${folderPath}/solution`,
-      solutionFilename,
-      folderPath,
-    });
-  }
+    /** @type {Map<string, { owner: string, repo: string, branch: string, entries: object[] }>} */
+    const groups = new Map();
+    for (const item of syncedEntries) {
+      let owner = config.owner;
+      let repo = config.repo;
+      if (item.repoFullName && item.repoFullName.includes('/')) {
+        const [o, r] = item.repoFullName.split('/');
+        if (o && r) {
+          owner = o.trim();
+          repo = r.trim();
+        }
+      } else {
+        const resolved = resolveTargetRepo(config, item.platform);
+        owner = resolved.owner || config.owner;
+        repo = resolved.repo || config.repo;
+      }
+      const branch = item.branch || defaultBranch;
+      const gKey = `${owner.toLowerCase()}/${repo.toLowerCase()}@${branch}`;
+      if (!groups.has(gKey)) {
+        groups.set(gKey, { owner, repo, branch, entries: [] });
+      }
+      groups.get(gKey).entries.push(item);
+    }
 
-  if (!nextReadme.trim()) {
-    return {
-      ok: false,
-      code: 'NO_SYNCED_PROBLEMS',
-      error: 'No synced submissions found yet. Sync or import at least one solution first.',
-    };
-  }
+    let lastResult = null;
+    let totalCount = 0;
 
-  try {
-    const result = await client.commitFiles({
-      owner: config.owner,
-      repo: config.repo,
-      branch,
-      files: [{ path: 'README.md', content: nextReadme }],
-      message: 'docs: rebuild CodeSync portfolio README.md',
-    });
+    try {
+      for (const group of groups.values()) {
+        let existingReadme = null;
+        if (typeof client.getFileContent === 'function') {
+          try {
+            existingReadme = await client.getFileContent({
+              owner: group.owner,
+              repo: group.repo,
+              branch: group.branch,
+              path: 'README.md',
+            });
+          } catch {
+            existingReadme = null;
+          }
+        }
 
-    return {
-      ok: true,
-      count: syncedEntries.length,
-      commitSha: result.commitSha,
-      commitUrl: result.commitUrl,
-      readmeUrl: result.solutionUrl,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      code: err?.status ? `GITHUB_${err.status}` : 'REBUILD_FAILED',
-      error: err?.message || 'Failed to rebuild root README.md on GitHub.',
-    };
-  }
+        let nextReadme = existingReadme || '';
+        for (const item of group.entries) {
+          const solPath = String(item.solutionPath || '').trim();
+          const folderPath =
+            String(item.folderPath || '').trim() ||
+            (solPath.includes('/') ? solPath.slice(0, solPath.lastIndexOf('/')) : '');
+          const solutionFilename = solPath ? solPath.split('/').pop() : '';
+
+          nextReadme = updateRootReadmeContent(nextReadme, {
+            platform: item.platform || 'LeetCode',
+            problemId: item.problemId || '',
+            problemTitle: item.problemTitle || item.problemSlug || 'Untitled',
+            problemSlug: item.problemSlug || '',
+            problemUrl: item.problemUrl || '',
+            difficulty: item.difficulty || 'Unrated',
+            language: item.language || 'text',
+            runtime: item.runtime || '',
+            solutionPath: solPath || `${folderPath}/solution`,
+            solutionFilename,
+            folderPath,
+          });
+        }
+
+        if (!nextReadme.trim()) continue;
+
+        lastResult = await client.commitFiles({
+          owner: group.owner,
+          repo: group.repo,
+          branch: group.branch,
+          files: [{ path: 'README.md', content: nextReadme }],
+          message: 'docs: rebuild CodeSync portfolio README.md',
+        });
+        totalCount += group.entries.length;
+      }
+
+      if (!lastResult) {
+        return {
+          ok: false,
+          code: 'NO_SYNCED_PROBLEMS',
+          error: 'No synced submissions found yet. Sync or import at least one solution first.',
+        };
+      }
+
+      return {
+        ok: true,
+        count: totalCount,
+        reposUpdated: groups.size,
+        commitSha: lastResult.commitSha,
+        commitUrl: lastResult.commitUrl,
+        readmeUrl: lastResult.solutionUrl,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        code: err?.status ? `GITHUB_${err.status}` : 'REBUILD_FAILED',
+        error: err?.message || 'Failed to rebuild root README.md on GitHub.',
+      };
+    }
+  });
 }
 
 function safeDecodePath(rawPath) {
@@ -913,88 +1021,87 @@ export async function syncHistoryFromGithub({
   }
 
   const client = clientFactory(config.token);
-  const branch = config.branch || 'main';
+  const targets = listConfiguredTargets(config);
+  const importedEntries = [];
+  let totalInReadme = 0;
 
-  let readmeContent = null;
-  try {
-    readmeContent = await client.getFileContent({
-      owner: config.owner,
-      repo: config.repo,
-      branch,
-      path: 'README.md',
-    });
-  } catch (err) {
-    return {
-      ok: false,
-      code: err?.status ? `GITHUB_${err.status}` : 'README_FETCH_FAILED',
-      error: err?.message || 'Could not read README.md from GitHub.',
-    };
+  for (const { owner, repo, branch } of targets) {
+    let readmeContent = null;
+    try {
+      readmeContent = await client.getFileContent({
+        owner,
+        repo,
+        branch,
+        path: 'README.md',
+      });
+    } catch (err) {
+      if (owner === config.owner && repo === config.repo) {
+        return {
+          ok: false,
+          code: err?.status ? `GITHUB_${err.status}` : 'README_FETCH_FAILED',
+          error: err?.message || 'Could not read README.md from GitHub.',
+        };
+      }
+      continue;
+    }
+
+    if (!readmeContent) continue;
+
+    const startIdx = readmeContent.indexOf(ROOT_README_START);
+    const endIdx = readmeContent.indexOf(ROOT_README_END);
+    const managedBlock =
+      startIdx !== -1 && endIdx !== -1 && endIdx > startIdx
+        ? readmeContent.slice(startIdx + ROOT_README_START.length, endIdx)
+        : readmeContent;
+
+    const rows = parseManagedRows(managedBlock);
+    totalInReadme += rows.length;
+    for (const row of rows) {
+      const platform = row.platform || 'LeetCode';
+      const meta = parseRowMetadata(row);
+      const encodedPath = meta.solutionPath
+        ? meta.solutionPath
+            .split('/')
+            .map((seg) => encodeURIComponent(seg))
+            .join('/')
+        : '';
+      const solutionUrl = encodedPath
+        ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blob/${encodeURIComponent(branch)}/${encodedPath}`
+        : '';
+
+      importedEntries.push({
+        id: `github:${platform.toLowerCase()}:${meta.folderPath || meta.problemSlug}`,
+        dedupKey: '',
+        platform,
+        problemId: meta.problemId,
+        problemTitle: meta.problemTitle,
+        problemSlug: meta.problemSlug,
+        problemUrl: row.problemUrl || '',
+        difficulty: normalizeDifficulty(row.difficulty),
+        language: Array.isArray(row.languages) && row.languages.length > 0 ? row.languages[0] : '',
+        solutionPath: meta.solutionPath,
+        folderPath: meta.folderPath,
+        repoFullName: `${owner}/${repo}`,
+        branch,
+        runtime: row.runtime || '',
+        memory: '',
+        isManual: false,
+        timestamp: null,
+        syncedFromGithub: true,
+        status: 'synced',
+        error: '',
+        commitSha: '',
+        commitUrl: '',
+        solutionUrl,
+      });
+    }
   }
-
-  if (!readmeContent) {
-    const currentHistory = await getHistory(storageArea);
-    return {
-      ok: true,
-      added: 0,
-      totalInReadme: 0,
-      totalHistory: currentHistory.length,
-      stats: computeStats(currentHistory),
-    };
-  }
-
-  const startIdx = readmeContent.indexOf(ROOT_README_START);
-  const endIdx = readmeContent.indexOf(ROOT_README_END);
-  const managedBlock =
-    startIdx !== -1 && endIdx !== -1 && endIdx > startIdx
-      ? readmeContent.slice(startIdx + ROOT_README_START.length, endIdx)
-      : readmeContent;
-
-  const rows = parseManagedRows(managedBlock);
-  const importedEntries = rows.map((row) => {
-    const platform = row.platform || 'LeetCode';
-    const meta = parseRowMetadata(row);
-    const encodedPath = meta.solutionPath
-      ? meta.solutionPath
-          .split('/')
-          .map((seg) => encodeURIComponent(seg))
-          .join('/')
-      : '';
-    const solutionUrl = encodedPath
-      ? `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/blob/${encodeURIComponent(branch)}/${encodedPath}`
-      : '';
-
-    return {
-      id: `github:${platform.toLowerCase()}:${meta.folderPath || meta.problemSlug}`,
-      dedupKey: '',
-      platform,
-      problemId: meta.problemId,
-      problemTitle: meta.problemTitle,
-      problemSlug: meta.problemSlug,
-      problemUrl: row.problemUrl || '',
-      difficulty: normalizeDifficulty(row.difficulty),
-      language: Array.isArray(row.languages) && row.languages.length > 0 ? row.languages[0] : '',
-      solutionPath: meta.solutionPath,
-      folderPath: meta.folderPath,
-      repoFullName: `${config.owner}/${config.repo}`,
-      branch,
-      runtime: row.runtime || '',
-      memory: '',
-      isManual: false,
-      timestamp: null,
-      syncedFromGithub: true,
-      status: 'synced',
-      error: '',
-      commitSha: '',
-      commitUrl: '',
-      solutionUrl,
-    };
-  });
 
   const { history: mergedHistory, added } = await mergeHistoryEntries(importedEntries, storageArea);
   return {
     ok: true,
     added,
-    totalInReadme: rows.length,
+    totalInReadme,
     totalHistory: mergedHistory.length,
     stats: computeStats(mergedHistory),
   };

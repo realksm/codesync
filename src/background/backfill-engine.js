@@ -3,6 +3,7 @@
  * Decoupled from Chrome runtime globals for clean unit testing and service-worker reuse.
  */
 
+import { STORAGE_KEYS } from '../shared/constants.js';
 import { resolveLanguage } from '../shared/languages.js';
 import { isSubmissionPushed, markSubmissionPushed } from '../shared/storage.js';
 import { normalizeSubmission } from '../platforms/platform-registry.js';
@@ -10,6 +11,37 @@ import { syncSubmission } from './sync-engine.js';
 
 const DEFAULT_DELAY_MS = 900;
 const DEFAULT_MAX_RETRIES = 2;
+
+export async function loadBackfillCheckpoint(
+  storageArea = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined
+) {
+  if (!storageArea || typeof storageArea.get !== 'function') return null;
+  try {
+    const res = await storageArea.get(STORAGE_KEYS.BACKFILL_CHECKPOINT);
+    const cp = res?.[STORAGE_KEYS.BACKFILL_CHECKPOINT];
+    if (cp && typeof cp === 'object' && Array.isArray(cp.remainingQueue) && cp.remainingQueue.length > 0) {
+      return cp;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearBackfillCheckpoint(
+  storageArea = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined
+) {
+  if (!storageArea) return;
+  try {
+    if (typeof storageArea.remove === 'function') {
+      await storageArea.remove(STORAGE_KEYS.BACKFILL_CHECKPOINT);
+    } else if (typeof storageArea.set === 'function') {
+      await storageArea.set({ [STORAGE_KEYS.BACKFILL_CHECKPOINT]: null });
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 /**
  * Default async sleep helper supporting optional AbortSignal cancellation.
@@ -238,6 +270,7 @@ export function createBackfillManager({
   storageArea = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined,
   sleepFn = defaultSleep,
   onStatusChange = null,
+  onCheckpoint = null,
 } = {}) {
   /** @type {{
    *   status: 'idle' | 'running' | 'paused' | 'completed' | 'cancelled' | 'error',
@@ -314,6 +347,28 @@ export function createBackfillManager({
         currentRun.onProgress(snapshot);
       } catch {
         // Ignore observer errors
+      }
+    }
+  }
+
+  async function persistCheckpoint(checkpoint) {
+    if (typeof onCheckpoint === 'function') {
+      try {
+        onCheckpoint(checkpoint);
+      } catch {
+        // Ignore observer errors
+      }
+    }
+    if (!storageArea) return;
+    if (!checkpoint) {
+      await clearBackfillCheckpoint(storageArea);
+      return;
+    }
+    if (typeof storageArea.set === 'function') {
+      try {
+        await storageArea.set({ [STORAGE_KEYS.BACKFILL_CHECKPOINT]: checkpoint });
+      } catch {
+        // Ignore quota/storage errors so backfill still completes
       }
     }
   }
@@ -535,19 +590,47 @@ export function createBackfillManager({
     releasePauseGate();
 
     const commitMode = options.commitMode === 'batch' ? 'batch' : 'single';
+    const initialCounts =
+      options.initialCounts && typeof options.initialCounts === 'object' ? options.initialCounts : null;
+
     state.status = 'running';
     state.platform = platform;
     state.commitMode = commitMode;
-    state.total = 0;
-    state.completed = 0;
-    state.skipped = 0;
-    state.failed = 0;
+    state.total = initialCounts ? Number(initialCounts.total || 0) : 0;
+    state.completed = initialCounts ? Number(initialCounts.completed || 0) : 0;
+    state.skipped = initialCounts ? Number(initialCounts.skipped || 0) : 0;
+    state.failed = initialCounts ? Number(initialCounts.failed || 0) : 0;
     state.currentProblem = '';
-    state.errors = [];
-    state.startedAt = Date.now();
+    state.errors = initialCounts && Array.isArray(initialCounts.errors)
+      ? initialCounts.errors.map((entry) => ({ ...entry }))
+      : [];
+    state.startedAt = initialCounts?.startedAt ? Number(initialCounts.startedAt) : Date.now();
     state.syncStartedAt = null;
     state.finishedAt = null;
     notify();
+
+    const saveQueueCheckpoint = async (remainingQueue) => {
+      if (!Array.isArray(remainingQueue) || remainingQueue.length === 0) {
+        await persistCheckpoint(null);
+        return;
+      }
+      await persistCheckpoint({
+        platform,
+        commitMode,
+        latestPerProblem,
+        delayMs,
+        maxRetries,
+        baseBackoffMs,
+        total: state.total,
+        completed: state.completed,
+        skipped: state.skipped,
+        failed: state.failed,
+        errors: state.errors.map((entry) => ({ ...entry })),
+        startedAt: state.startedAt,
+        remainingQueue,
+        savedAt: Date.now(),
+      });
+    };
 
     const execute = async () => {
       try {
@@ -580,33 +663,49 @@ export function createBackfillManager({
         }
 
         if (run.cancelled) {
+          await persistCheckpoint(null);
           return getStatus();
         }
 
         await waitIfPaused(run);
         if (run.cancelled) {
+          await persistCheckpoint(null);
           return getStatus();
         }
 
         const queue = deduplicateCandidates(rawCandidates, { latestPerProblem });
-        state.total = queue.length;
+        if (!initialCounts || state.total < state.completed + state.skipped + state.failed + queue.length) {
+          state.total = initialCounts
+            ? state.completed + state.skipped + state.failed + queue.length
+            : queue.length;
+        }
         state.syncStartedAt = Date.now();
+        await saveQueueCheckpoint(queue);
         notify();
 
         if (commitMode === 'batch' && typeof batchSyncFn === 'function' && queue.length > 0) {
+          const baseCompleted = state.completed;
+          const baseSkipped = state.skipped;
+          let batchOffset = 0;
+
           const batchRes = await batchSyncFn(queue, {
             storageArea,
             signal: run.abortController.signal,
             onProgress: (info = {}) => {
               if (run.cancelled || currentRun !== run) return;
               if (typeof info.currentProblem === 'string') state.currentProblem = info.currentProblem;
-              if (typeof info.completed === 'number') state.completed = info.completed;
-              if (typeof info.skipped === 'number') state.skipped = info.skipped;
+              if (typeof info.completed === 'number') state.completed = baseCompleted + info.completed;
+              if (typeof info.skipped === 'number') state.skipped = baseSkipped + info.skipped;
+              if (typeof info.chunkCompleted === 'number' && info.chunkCompleted > 0) {
+                batchOffset += info.chunkCompleted;
+                saveQueueCheckpoint(queue.slice(batchOffset)).catch(() => {});
+              }
               notify();
             },
           });
 
           if (run.cancelled) {
+            await persistCheckpoint(null);
             if (state.status !== 'cancelled') state.status = 'cancelled';
             state.currentProblem = '';
             if (!state.finishedAt) state.finishedAt = Date.now();
@@ -615,6 +714,7 @@ export function createBackfillManager({
           }
 
           if (!batchRes?.ok) {
+            await persistCheckpoint(null);
             state.status = 'error';
             state.currentProblem = '';
             state.finishedAt = Date.now();
@@ -628,8 +728,9 @@ export function createBackfillManager({
             return getStatus();
           }
 
-          state.completed = Number(batchRes.imported || 0);
-          state.skipped = Number(batchRes.skipped || 0);
+          await persistCheckpoint(null);
+          state.completed = baseCompleted + Number(batchRes.imported || 0);
+          state.skipped = baseSkipped + Number(batchRes.skipped || 0);
           state.status = 'completed';
           state.currentProblem = '';
           state.finishedAt = Date.now();
@@ -650,6 +751,7 @@ export function createBackfillManager({
           // Skip submissions already persisted in storage
           if (await isAlreadyPushed(submission, storageArea)) {
             state.skipped += 1;
+            await saveQueueCheckpoint(queue.slice(i + 1));
             notify();
             continue;
           }
@@ -693,6 +795,7 @@ export function createBackfillManager({
             });
 
             if (isFatalAuthOrConfigError(result)) {
+              await persistCheckpoint(null);
               state.status = 'error';
               state.currentProblem = '';
               state.finishedAt = Date.now();
@@ -701,6 +804,7 @@ export function createBackfillManager({
             }
           }
 
+          await saveQueueCheckpoint(queue.slice(i + 1));
           notify();
 
           const hasMore = i < queue.length - 1;
@@ -716,6 +820,7 @@ export function createBackfillManager({
         }
 
         if (run.cancelled) {
+          await persistCheckpoint(null);
           if (state.status !== 'cancelled') {
             state.status = 'cancelled';
           }
@@ -727,12 +832,14 @@ export function createBackfillManager({
           return getStatus();
         }
 
+        await persistCheckpoint(null);
         state.status = 'completed';
         state.currentProblem = '';
         state.finishedAt = Date.now();
         notify();
         return getStatus();
       } catch (err) {
+        await persistCheckpoint(null);
         if (run.cancelled) {
           return getStatus();
         }
@@ -760,8 +867,38 @@ export function createBackfillManager({
     return activeRunPromise;
   }
 
+  /**
+   * Resumes a previously persisted checkpoint after an MV3 service worker restart.
+   *
+   * @param {object} checkpoint
+   * @param {object} [options]
+   */
+  function resumeFromCheckpoint(checkpoint, options = {}) {
+    if (!checkpoint || !Array.isArray(checkpoint.remainingQueue) || checkpoint.remainingQueue.length === 0) {
+      return Promise.resolve(getStatus());
+    }
+    return start(checkpoint.remainingQueue, {
+      platform: checkpoint.platform || 'LeetCode',
+      commitMode: checkpoint.commitMode === 'batch' ? 'batch' : 'single',
+      latestPerProblem: checkpoint.latestPerProblem !== false,
+      delayMs: checkpoint.delayMs ?? DEFAULT_DELAY_MS,
+      maxRetries: checkpoint.maxRetries ?? DEFAULT_MAX_RETRIES,
+      baseBackoffMs: checkpoint.baseBackoffMs,
+      initialCounts: {
+        total: checkpoint.total,
+        completed: checkpoint.completed,
+        skipped: checkpoint.skipped,
+        failed: checkpoint.failed,
+        errors: checkpoint.errors,
+        startedAt: checkpoint.startedAt,
+      },
+      ...options,
+    });
+  }
+
   return {
     start,
+    resumeFromCheckpoint,
     pause,
     resume,
     cancel,

@@ -1,6 +1,6 @@
 # Privacy Policy for CodeSync
 
-**Effective Date:** December 30, 2026
+**Effective Date:** December 31, 2026
 **Extension:** CodeSync (Chrome Manifest V3 Extension)
 
 CodeSync is built with a strict privacy-first, 100% client-side architecture. Your code, problem history, and GitHub credentials stay on your device and are sent only to GitHub when you sync a solution.
@@ -11,7 +11,7 @@ CodeSync is built with a strict privacy-first, 100% client-side architecture. Yo
 - **No third-party backend or OAuth relay servers:** CodeSync runs entirely inside your browser. There is no CodeSync server, proxy, or intermediary database that ever receives your source code, GitHub token, or account details.
 - **No data sale or sharing:** We do not sell, rent, trade, or transfer any user data to third parties.
 
-*(Note: The extension popup and settings pages load UI typography stylesheets from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`). No source code, GitHub tokens, repository metadata, or submission data are ever included in those font requests.)*
+- **No external asset or font requests:** All typography (`.woff2` font subsets) and SVG platform icons are bundled locally inside the extension package. The extension makes **zero** third-party network requests outside `https://api.github.com/*` and the coding platforms you visit.
 
 ## 2. Data Stored Locally on Your Device
 
@@ -20,10 +20,12 @@ CodeSync uses Chrome's local extension storage (`chrome.storage.local`) and exte
 | Storage Key | Location | Purpose |
 | --- | --- | --- |
 | `codesync_config` | `chrome.storage.local` | Stores your GitHub Personal Access Token (PAT), GitHub username and avatar URL, selected repository (`owner/repo`), target branch, optional base folder, folder template preset, per-platform disable list, and sync preferences (such as Auto-Push, Floating Dock visibility, multiple approaches, README generation, and root README updates). |
-| `codesync_history` | `chrome.storage.local` | Stores up to 100 recent sync log entries (platform, problem title, slug, difficulty, language, sync status, commit/solution links, and retry payloads for failed pushes) to power the Popup dashboard, 12-week activity heatmap, and 1-click retry. |
-| `codesync_pushed_submissions` | `chrome.storage.local` | Stores up to 500 recent submission identifiers locally to prevent duplicate commits for the same accepted submission. |
+| `codesync_history` | `chrome.storage.local` | Stores up to 5,000 sync log entries (platform, problem title, slug, difficulty, language, sync status, commit/solution links, approach notes cache, and retry payloads capped to the latest 20 failed pushes) to power the Popup dashboard, search, 12-week activity heatmap, and 1-click retry. |
+| `codesync_pushed_submissions` | `chrome.storage.local` | Stores up to 5,000 recent submission identifiers locally to prevent duplicate commits for the same accepted submission. |
 | `codesync_reviews` | `chrome.storage.local` | Stores your locally flagged spaced-repetition review items (problem key, title, URL, difficulty, current stage, and next due timestamp for the `3d / 7d / 14d / 30d` schedule) to power the Popup review queue and dock flag button. |
+| `codesync_backfill_status` & `codesync_backfill_checkpoint` | `chrome.storage.local` | Persists historical LeetCode backfill progress and a resumable queue checkpoint so closing the Settings tab or restarting Chrome's service worker does not lose progress during an import. Cleared when the import completes or is cancelled. |
 | `codesync_theme` | `chrome.storage.local` and extension `localStorage` | Stores your selected UI color theme (`dark` or `light`) across the Popup and Settings tabs. |
+| `codesync_dock_pos_<platform>` | Coding platform site `localStorage` | Stores your optional dragged position for the in-page floating dock per coding platform (only when you drag the dock; double-click resets it). |
 
 ## 3. GitHub Personal Access Token Handling & Isolation
 
@@ -37,12 +39,15 @@ CodeSync requests only the permissions required to detect accepted solutions and
 
 ### Extension Permissions
 
-- **`storage`**: Persists your GitHub Personal Access Token, repository settings, sync toggles, theme preference, deduplication IDs, spaced-repetition review items, and local sync history in `chrome.storage.local`.
+- **`storage`**: Persists your GitHub Personal Access Token, repository settings, sync toggles, theme preference, deduplication IDs, spaced-repetition review items, backfill checkpoints, and local sync history in `chrome.storage.local`.
 - **`scripting`**: Injects CodeSync's editor bridge and content scripts into already-open supported coding platform tabs immediately after installation or extension reload (so you do not have to refresh existing problem pages), and runs the user-initiated LeetCode backfill query in a `leetcode.com` tab only when you explicitly click Start Import in Settings.
+- **`alarms`**: Keeps the Manifest V3 background service worker awake during active user-initiated historical backfill imports so long multi-problem imports or rate-limit waits do not time out if you close the Settings tab. Cleared immediately when the import finishes, pauses, or is cancelled.
 
 ### Host Permissions
 
-- **`https://api.github.com/*`**: Used exclusively by the background service worker to verify your Personal Access Token, list repositories and branches, optionally create a repository when you request it, and push atomic Git commits containing your accepted solution code and problem `README.md` (plus optional root `README.md` index updates).
+- **`https://api.github.com/*`**: Used exclusively by the background service worker to verify your token, list repositories and branches, optionally create a repository when you request it, and push atomic Git commits containing your accepted solution code and problem `README.md` (plus optional root `README.md` index updates).
+- **`https://github.com/login/device/*`** and **`https://github.com/login/oauth/*`**: Used exclusively when you explicitly choose **GitHub Device Flow** sign-in in Settings to request a one-time device login code and exchange it directly with GitHub (zero intermediary servers).
+- **`https://kenkoooo.com/atcoder/*`**: Used exclusively when you explicitly run an **AtCoder** historical backfill import in Settings to look up your public accepted submission list by username before fetching your solution code from `atcoder.jp`.
 - **`https://leetcode.com/*`**: Detects accepted LeetCode submissions, reads the full editor code and problem metadata (title, difficulty, topics, runtime/memory stats, problem statement), supports user-initiated past-submission backfill, and displays the optional floating sync dock.
 - **`https://www.geeksforgeeks.org/*`** and **`https://practice.geeksforgeeks.org/*`**: Detects accepted GeeksforGeeks Practice submissions, reads the full editor code and problem metadata, and displays the optional floating sync dock.
 - **`https://codeforces.com/*`**: Captures submitted source code and watches live accepted verdicts across Codeforces problemset, contest, gym, and status pages, and displays the optional floating sync dock.

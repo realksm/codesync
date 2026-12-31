@@ -1,6 +1,6 @@
 # CodeSync
 
-[![Version](https://img.shields.io/badge/Version-2.0.0-111111?style=flat-square)](#highlights)
+[![Version](https://img.shields.io/badge/Version-3.0.0-111111?style=flat-square)](#highlights)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Platforms](https://img.shields.io/badge/Platforms-10%20Active-111111?style=flat-square)](#supported-platforms)
 [![Dependencies](https://img.shields.io/badge/Build%20Step-Zero%20Dependencies-111111?style=flat-square)](#installation)
@@ -9,14 +9,16 @@ A zero-build Manifest V3 Chrome extension that automatically commits your accept
 
 ## Highlights
 
-- **10 Coding Platforms + Per-Platform Toggles**: Auto-syncs accepted submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward (including TUF+), AtCoder, CSES, and Code360 / Coding Ninjas, with per-platform enable/disable toggles in Settings and a floating bottom-right dock on problem pages for live verdict status and 1-click manual pushes.
-- **Single Atomic Commits & Root Portfolio `README.md`**: Uses the GitHub Git Data API to commit `solution.<ext>`, problem `README.md` (difficulty badge, topics, runtime/memory percentiles, approach notes, and statement), and an auto-updated root `README.md` portfolio dashboard (managed markers preserving custom content) in one commit, with automatic Contents API fallback for empty repositories.
-- **Multiple Approaches & Inline Approach Notes**: Enable **Keep Multiple Approaches** to archive additional accepted solutions as `solution-2.<ext>`, `solution-3.<ext>` without overwriting, and attach Time Complexity, Space Complexity, and approach notes directly from the floating dock or post-sync toast.
-- **Flexible Folder Templates**: Organize your repo by **Difficulty**, **Topic**, **Flat**, or a **Custom Template** (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{folder}`, `{lang}`) with built-in path-traversal sanitization and a live Git commit tree preview in Settings.
-- **12-Week Activity Heatmap & Spaced-Repetition Review Queue**: Track daily solves and current/longest streaks in a monochrome 12-week Popup heatmap, flag tricky problems in 1 click, and review them on a built-in `3d / 7d / 14d / 30d` spaced-repetition schedule.
-- **One-Click LeetCode Backfill**: Import past accepted LeetCode submissions from Settings with configurable batch limits, automatic deduplication, rate-limit backoff, and live Pause / Resume / Cancel controls.
-- **Full Non-Truncated Code Capture**: Intercepts submission payloads directly and reads full editor buffers across **Monaco, Ace, CodeMirror 5, CodeMirror 6, and `<textarea>`** editors so long solutions are never truncated by virtualized DOM rendering.
-- **Dual-Mode Monochrome UI & Privacy-First Packaging**: Ships with Obsidian Dark and Warm Archival Paper Light themes (switchable live from the Popup or Settings header), strict token isolation in `chrome.storage.local` (documented in [PRIVACY.md](PRIVACY.md)), and a zero-dependency Chrome Web Store `.zip` packager (`npm run package`).
+- **10 Coding Platforms (All Live-Verified) + Per-Platform Toggles**: Auto-syncs accepted submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward (including TUF+), AtCoder, CSES, and Code360 / Coding Ninjas, with per-platform enable/disable toggles, smart non-overlapping dock defaults, and a draggable 6-dot floating dock persisted per site.
+- **Single Atomic Commits & Root Portfolio `README.md`**: Uses the GitHub Git Data API (inline `POST /git/trees` content with zero blob bursts and a sequential commit queue to prevent multi-tab README races) to commit `solution.<ext>`, problem `README.md`, and an auto-updated root `README.md` portfolio dashboard in one commit, with 1-click **Rebuild Portfolio README** and automatic **Sync** from GitHub README to restore up to 5,000 synced problems locally.
+- **Smart Fine-Grained PAT & Zero-Backend GitHub Device Flow**: Connect via Personal Access Token (with Classic vs Fine-Grained detection and non-mutating sole-repo auto-selection) or zero-backend **GitHub OAuth Device Flow** (8-character login code, no backend server or client secret required).
+- **Per-Platform Repository / Branch / Base Folder Routing**: Route any platform to a separate repository, branch, or base folder (for example, LeetCode/NeetCode to `dsa-interview` and Codeforces/AtCoder/CSES to `cp-archive`), with live Git commit tree previews and multi-repo README sync.
+- **Multiple Approaches & Inline Approach Notes**: Enable **Keep Multiple Approaches** to archive additional accepted solutions as `solution-2.<ext>`, `solution-3.<ext>` without overwriting, and attach Time Complexity, Space Complexity (with 1-click Big-O presets), and approach notes directly from the floating dock, post-sync toast, or Popup search rows.
+- **Flexible Folder Templates & Portable Settings**: Organize your repo by **Difficulty**, **Topic**, **Flat**, or a **Custom Template** (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{folder}`, `{lang}`) with live Git commit tree preview, plus 1-click **Export / Import Settings JSON** (excluding your GitHub token).
+- **12-Week Activity Heatmap, Popup Search & Spaced-Repetition Review Queue**: Filter synced history by problem ID, title, slug, language, difficulty, or notes; track streaks in a monochrome 12-week Popup heatmap; and review flagged problems on a built-in `3d / 7d / 14d / 30d` schedule.
+- **Resumable Multi-Platform Historical Backfill**: Import past accepted submissions from **LeetCode** (browser session), **Codeforces** (by handle), and **AtCoder** (by username) in **Single batch commit** (~10× faster, up to 40 problems per atomic commit) or **1 commit per problem (original solve dates)** mode, with live ETA, `Retry-After` rate-limit recovery, Pause / Resume / Cancel controls, and persistent MV3 checkpoints so closing Settings never loses progress.
+- **Full Non-Truncated Code Capture & Stale-Verdict Protection**: Intercepts submission payloads directly, reads full editor buffers across **Monaco, Ace, CodeMirror 5, CodeMirror 6, and `<textarea>`**, and uses diff-only DOM verdict watching so stale Run banners or HTTP 429 throttled submits never false-commit.
+- **100% Offline Dual-Mode Monochrome UI & Privacy-First Packaging**: Ships with Obsidian Dark and Warm Archival Paper Light themes, locally bundled `.woff2` fonts (zero external third-party requests), strict token isolation in `chrome.storage.local` (documented in [PRIVACY.md](PRIVACY.md)), and a zero-dependency Chrome Web Store `.zip` packager (`npm run package`).
 
 ## Supported Platforms
 
@@ -105,24 +107,30 @@ No build step or `npm install` is required.
 
 ```text
 codesync/
-├── manifest.json                       # MV3 manifest (v2.0.0, 10 platforms, MAIN + ISOLATED world scripts)
+├── manifest.json                       # MV3 manifest (v3.0.0, 10 platforms, MAIN + ISOLATED world scripts)
 ├── PRIVACY.md                          # Chrome Web Store privacy policy & data-handling disclosures
 ├── icons/                              # Generated monochrome PNG toolbar icons (16, 32, 48, 128)
 ├── scripts/
 │   ├── generate-icons.mjs              # Zero-dependency PNG icon generator
 │   └── package-extension.mjs           # Zero-dependency Chrome Web Store .zip release packager
 ├── src/
-│   ├── assets/logos/                   # Monochrome SVG marks for all 10 platforms + GitHub
+│   ├── assets/
+│   │   ├── fonts/                      # Bundled local WOFF2 subsets (Archivo, IBM Plex Sans/Mono)
+│   │   └── logos/                      # Monochrome SVG marks for all 10 platforms + GitHub
 │   ├── background/
-│   │   ├── github-client.js            # GitHub REST & Git Data API client (atomic commits, listDirectory, fallback)
-│   │   ├── sync-engine.js              # Deduplication, folder presets, multiple approaches, notes & root README
-│   │   ├── backfill-engine.js          # Rate-limited LeetCode backfill queue with backoff & Pause/Resume/Cancel
-│   │   └── service-worker.js           # MV3 worker, origin guard, message router & auto-attach on install/reload
+│   │   ├── github-client.js            # GitHub REST & Git Data API client (inline trees, sole-repo probe, fallback)
+│   │   ├── github-device-auth.js       # Zero-backend GitHub OAuth Device Flow client & session manager
+│   │   ├── sync-engine.js              # Sequential commit queue, per-platform routing, notes, batch & README sync
+│   │   ├── backfill-engine.js          # Resumable rate-limited backfill queue with checkpoints & Retry-After
+│   │   ├── multi-platform-backfill.js  # Codeforces & AtCoder historical accepted-submission fetchers & parsers
+│   │   ├── leetcode-backfill-runner.js # Unified LeetCode/Codeforces/AtCoder backfill runner & alarm keepalive
+│   │   ├── platform-injections.js      # Platform tab auto-injection registry
+│   │   └── service-worker.js           # MV3 worker, origin guard & message router
 │   ├── platforms/
 │   │   ├── platform-registry.js        # Normalized submission contract & 10-platform active registry
 │   │   ├── shared/
 │   │   │   ├── editor-bridge.js        # Universal MAIN-world reader (Monaco/Ace/CM5/CM6/textarea) & fetch/XHR hook
-│   │   │   └── widget.js               # Isolated Shadow DOM dock, toast stack, Add Note popover & Review flag
+│   │   │   └── widget.js               # Unified Shadow DOM dock (all 10 platforms), drag, notes, review & diff DOM watcher
 │   │   ├── leetcode/                   # Submit/check + GraphQL interceptor & backup verdict poller
 │   │   ├── geeksforgeeks/              # Practice submit/verdict interceptor + DOM fallback
 │   │   ├── codeforces/                 # Form submit capture + cross-page live status table observer
@@ -133,10 +141,10 @@ codesync/
 │   │   ├── atcoder/                    # Task cache, submit form capture & AC verdict table watcher
 │   │   ├── cses/                       # Task cache, submit capture & result page verdict watcher
 │   │   └── code360/                    # Network submit/poll hook + DOM verdict fallback
-│   ├── onboarding/                     # Setup & settings workbench (templates, multiple approaches, toggles, backfill)
-│   ├── popup/                          # Toolbar dashboard (KPIs, 12-week heatmap, review queue, 10-platform filters)
+│   ├── onboarding/                     # Setup & settings workbench (wizard, commit preview, export/import, backfill)
+│   ├── popup/                          # Toolbar dashboard (KPIs, search, inline notes, 12-week heatmap, reviews, sync)
 │   └── shared/                         # Constants, languages, formatter, readme-index, review-scheduler, storage, theme
-└── tests/                              # Node.js built-in test runner suites (56 tests across 7 files, zero deps)
+└── tests/                              # Node.js built-in test runner suites (zero external dependencies)
 ```
 
 ## Adding Another Platform
@@ -150,10 +158,10 @@ codesync/
 Requires Node.js 20+ (uses the built-in `node:test` runner with zero external packages):
 
 ```bash
-# Run all unit tests (56 tests across 7 suites)
+# Run all unit tests (zero external dependencies)
 npm test
 
-# Build a clean Chrome Web Store release archive in dist/codesync-v2.0.0.zip
+# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.0.zip
 npm run package
 
 # Regenerate extension PNG icons

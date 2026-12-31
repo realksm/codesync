@@ -186,7 +186,11 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       name: data.name || data.login,
       avatarUrl: data.avatar_url || '',
       htmlUrl: data.html_url || `https://github.com/${data.login}`,
-      tokenType: cleanToken.startsWith('github_pat_') ? 'fine-grained' : 'classic',
+      tokenType: cleanToken.startsWith('github_pat_')
+        ? 'fine-grained'
+        : cleanToken.startsWith('gho_')
+          ? 'oauth'
+          : 'classic',
       scopes: scopesHeader
         .split(',')
         .map((s) => s.trim())
