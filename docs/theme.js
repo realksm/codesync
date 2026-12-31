@@ -9,6 +9,9 @@
   }
   root.dataset.theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 
+  // Chrome on phones and tablets can't install extensions, so those visitors get a different button.
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) root.dataset.device = 'phone';
+
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.querySelector('.theme-toggle');
     if (!button) return;

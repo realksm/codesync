@@ -17,6 +17,7 @@
     <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script src="theme.js"></script>
+    <script src="page.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -24,9 +25,10 @@
       <a class="brand" href="./"><img src="assets/img/icon128.png" width="26" height="26" alt="" />CodeSync</a>
       <nav aria-label="Main">
         <a href="#repo">Your repo</a>
-        <a href="#install">Install</a>
+        <a class="keep" href="#install">Install</a>
+        <a href="#access">Access</a>
         <a href="#questions">Questions</a>
-        <a href="https://github.com/realksm/codesync">GitHub</a>
+        <a class="keep" href="https://github.com/realksm/codesync">GitHub</a>
         <button type="button" class="theme-toggle" hidden>Light</button>
       </nav>
     </header>
@@ -37,10 +39,12 @@
         <div class="hero-side">
           <p>CodeSync is a free Chrome extension for 10 coding sites. Get an Accepted verdict, and your code, stats and notes land in a repository you own.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+            <a class="btn btn-primary not-phone" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+            <button type="button" class="btn btn-primary only-phone send">Send to my computer</button>
             <a class="btn" href="#install">See how to install</a>
           </div>
         </div>
+        <p class="assure"><span class="only-phone">CodeSync runs in Chrome on a computer.</span> No server and no tracking. Your GitHub token stays in your browser and is sent only to GitHub. <a href="https://github.com/realksm/codesync">Read the code</a>.</p>
 
         <figure class="demo" data-phase="synced" aria-label="Demo: an accepted solution on a coding site becomes a commit in a GitHub repository.">
           <div class="demo-panes" aria-hidden="true">
@@ -89,23 +93,31 @@
         </figure>
       </section>
 
-      <section class="sites wrap" aria-labelledby="sites-title">
-        <h2 id="sites-title">One repo for all ten sites</h2>
+      <section class="stage sites" aria-labelledby="sites-title" data-progress>
+        <div class="wrap">
+          <h2 id="sites-title">Ten sites, one history</h2>
         <ul>
-          <li><img class="mark" src="assets/logos/leetcode.svg" width="22" height="22" alt="" />LeetCode<small>imports past solutions</small></li>
-          <li><img class="mark" src="assets/logos/codeforces.svg" width="22" height="22" alt="" />Codeforces<small>imports past solutions</small></li>
-          <li><img class="mark" src="assets/logos/atcoder.svg" width="22" height="22" alt="" />AtCoder<small>imports past solutions</small></li>
-          <li><img class="mark" src="assets/logos/geeksforgeeks.svg" width="22" height="22" alt="" />GeeksforGeeks</li>
-          <li><img class="mark" src="assets/logos/hackerrank.svg" width="22" height="22" alt="" />HackerRank</li>
-          <li><img class="mark" src="assets/logos/codechef.svg" width="22" height="22" alt="" />CodeChef</li>
-          <li><img class="mark" src="assets/logos/neetcode.svg" width="22" height="22" alt="" />NeetCode</li>
-          <li><img class="mark" src="assets/logos/takeuforward.svg" width="22" height="22" alt="" />TakeUForward</li>
-          <li><img class="mark" src="assets/logos/cses.svg" width="22" height="22" alt="" />CSES</li>
-          <li><img class="mark" src="assets/logos/code360.svg" width="22" height="22" alt="" />Code360</li>
+          <li><img class="mark" src="assets/logos/leetcode.svg" width="24" height="24" alt="" />LeetCode<small>imports too</small></li>
+          <li><img class="mark" src="assets/logos/codeforces.svg" width="24" height="24" alt="" />Codeforces<small>imports too</small></li>
+          <li><img class="mark" src="assets/logos/atcoder.svg" width="24" height="24" alt="" />AtCoder<small>imports too</small></li>
+          <li><img class="mark" src="assets/logos/geeksforgeeks.svg" width="24" height="24" alt="" />GeeksforGeeks</li>
+          <li><img class="mark" src="assets/logos/hackerrank.svg" width="24" height="24" alt="" />HackerRank</li>
+          <li><img class="mark" src="assets/logos/codechef.svg" width="24" height="24" alt="" />CodeChef</li>
+          <li><img class="mark" src="assets/logos/neetcode.svg" width="24" height="24" alt="" />NeetCode</li>
+          <li><img class="mark" src="assets/logos/takeuforward.svg" width="24" height="24" alt="" />TakeUForward</li>
+          <li><img class="mark" src="assets/logos/cses.svg" width="24" height="24" alt="" />CSES</li>
+          <li><img class="mark" src="assets/logos/code360.svg" width="24" height="24" alt="" />Code360</li>
         </ul>
+          <svg class="fan" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
+            <g class="fan-base"><path d="M50 0C50 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M150 0C150 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M250 0C250 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M350 0C350 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M450 0C450 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M550 0C550 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M650 0C650 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M750 0C750 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M850 0C850 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M950 0C950 120 0 60 0 180" vector-effect="non-scaling-stroke" /></g>
+            <g class="fan-fill"><path d="M50 0C50 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M150 0C150 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M250 0C250 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M350 0C350 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M450 0C450 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M550 0C550 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M650 0C650 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M750 0C750 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M850 0C850 120 0 60 0 180" vector-effect="non-scaling-stroke" /><path d="M950 0C950 120 0 60 0 180" vector-effect="non-scaling-stroke" /></g>
+          </svg>
+        </div>
       </section>
 
-      <section class="repo wrap" id="repo" aria-labelledby="repo-title">
+      <section class="stage repo invert" id="repo" aria-labelledby="repo-title" data-progress>
+        <div class="wrap">
+        <p class="node"><span>0146-lru-cache</span> filed</p>
         <div class="section-head">
           <h2 id="repo-title">A repo people can actually read</h2>
           <p>Each problem gets its own folder and README. An optional index at the root keeps count, and anything you wrote there yourself stays put.</p>
@@ -117,9 +129,9 @@
 │   ├── Easy/
 │   │   └── 0001-two-sum/
 │   └── Medium/
-│       └── <mark>0146-lru-cache/</mark>
-│           ├── solution.py
-│           └── <mark>README.md</mark>
+<span class="land">│       └── <mark>0146-lru-cache/</mark></span>
+<span class="land">│           ├── solution.py</span>
+<span class="land">│           └── <mark>README.md</mark></span>
 ├── Codeforces/
 │   └── 800/
 │       └── 1950A-stair-peak.../
@@ -141,19 +153,29 @@
             <p>Time <code>O(1)</code>, space <code>O(n)</code>. OrderedDict keeps recency order. Evict from the front when full.</p>
           </article>
         </div>
-      </section>
-
-      <section class="note wrap" aria-labelledby="note-title">
-        <img src="assets/img/dock-note.png" width="880" height="840" loading="lazy" alt="The CodeSync note window with time complexity O(1), space complexity O(n) and a short written note, above the dock showing Synced." />
-        <div>
-          <h2 id="note-title">Write down why it worked, before you forget</h2>
-          <p>A small dock sits on the problem page. Add complexity and a note, and it's saved to that problem's README. Flag the ones you struggled with to see them again after 3, 7, 14 and 30 days.</p>
-          <p class="quiet">Dock in the way? Drag it somewhere else, or turn it off.</p>
         </div>
       </section>
 
-      <section class="popup wrap" aria-labelledby="popup-title">
+      <section class="stage note" aria-labelledby="note-title" data-progress>
+        <div class="wrap">
+        <img src="assets/img/dock-note.png" width="880" height="840" loading="lazy" alt="The CodeSync note window with time complexity O(1), space complexity O(n) and a short written note, above the dock showing Synced." />
         <div>
+          <p class="node"><span>0146-lru-cache</span> noted</p>
+          <h2 id="note-title">Write down why it worked, before you forget</h2>
+          <p>A small dock sits on the problem page. Add complexity and a note, and it's saved to that problem's README.</p>
+          <p>Flag the ones you struggled with, and they come back for review.</p>
+          <ol class="days" role="img" aria-label="Reviews after 3, 7, 14 and 30 days.">
+            <li style="left: 0">0</li><li style="left: 10%">3</li><li style="left: 23.3%">7</li><li style="left: 46.7%">14</li><li style="left: 100%">30 days</li>
+          </ol>
+          <p class="quiet">Dock in the way? Drag it somewhere else, or turn it off.</p>
+        </div>
+        </div>
+      </section>
+
+      <section class="stage popup" aria-labelledby="popup-title" data-progress>
+        <div class="wrap">
+        <div>
+          <p class="node"><span>0146-lru-cache</span> due for review</p>
           <h2 id="popup-title">Your practice at a glance</h2>
           <p>Click the CodeSync icon in your toolbar to see how your practice is going.</p>
           <dl class="facts">
@@ -167,9 +189,12 @@
           <img class="shot for-dark" src="assets/img/popup-dark.webp" width="760" height="1520" loading="lazy" alt="CodeSync popup with demo data: 22 solved, an activity map, one review due and recent syncs." />
           <img class="shot for-light" src="assets/img/popup-light.webp" width="760" height="1520" loading="lazy" alt="CodeSync popup with demo data: 22 solved, an activity map, one review due and recent syncs." />
         </div>
+        </div>
       </section>
 
-      <section class="import wrap" id="import" aria-labelledby="import-title">
+      <section class="stage import" id="import" aria-labelledby="import-title" data-progress>
+        <div class="wrap">
+        <p class="node on-branch"><span>past-solutions</span> imported</p>
         <div class="section-head">
           <h2 id="import-title">Bring the solutions you already have</h2>
           <p>Solved plenty before installing CodeSync? Import those too, from three of the ten sites. You can pause and pick it up later.</p>
@@ -185,6 +210,10 @@
             <div><dt>AtCoder</dt><dd>Enter your username.</dd></div>
             <div><dt>Commits</dt><dd>One commit for the whole batch, or one per problem with its original date.</dd></div>
           </dl>
+        </div>
+        <i class="branch-line" aria-hidden="true"></i>
+        <svg class="branch-merge" viewBox="0 0 36 90" aria-hidden="true"><path d="M34 0C34 60 1 40 1 90" /></svg>
+        <p class="node end"><span>main</span> up to date</p>
         </div>
       </section>
 
@@ -239,6 +268,8 @@
             </div>
             <p class="alt">Or <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=CodeSync">create a classic token</a>.</p>
           </div>
+          <details>
+            <summary>Show the five steps</summary>
           <ol>
             <li>Create the repository on GitHub first, if you don't have one yet.</li>
             <li>Open the token page and choose an expiration date.</li>
@@ -246,6 +277,7 @@
             <li>Check that <b>Contents</b> is set to <b>Read and write</b>. The button here fills that in. Leave the other permissions alone.</li>
             <li>Generate the token, paste it in the <b>Use your own token</b> tab in CodeSync, and click <b>Verify Token</b>.</li>
           </ol>
+          </details>
         </div>
       </section>
 
@@ -279,9 +311,13 @@
         </div>
       </section>
 
-      <section class="close wrap">
+      <section class="stage close" data-progress>
+        <div class="wrap">
+        <p class="node open"><span>your-next-problem</span> waiting</p>
         <h2>Your next Accepted could be your first commit.</h2>
-        <a class="btn btn-primary" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+        <a class="btn btn-primary not-phone" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+            <button type="button" class="btn btn-primary only-phone send">Send to my computer</button>
+        </div>
       </section>
     </main>
 
