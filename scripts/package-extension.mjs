@@ -22,7 +22,6 @@ const RUNTIME_DIRS = ['icons', 'src'];
 
 const EXCLUDED_DIR_NAMES = new Set([
   'tests',
-  '.tastemaker',
   '.agents',
   'scripts',
   '.git',

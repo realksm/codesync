@@ -1,4 +1,0 @@
-# CodeSync Tastemaker Decision Log
-2026-12-30 | surface=onboarding+popup | axis=aesthetic+tokens | status=rejected | choice=technical-carbon-terminal-emerald (#090d14/#111722/#047857/#34d399) | reason=User noted color still felt too close to original dark blue-slate/emerald and requested ihatepdf.cv reference direction
-2026-12-30 | surface=onboarding+popup+dock | axis=aesthetic+tokens | status=pending-review | choice=ihatepdf-monochrome-dark-and-warm-paper (#060606/#111111/#ffffff dark + #f7f5f0/#fcfbf9/#1c1915 warm archival light, micro-bevel card shadow, recessed inputs, runtime theme toggle)
-2026-12-30 | surface=onboarding+popup+dock | axis=aesthetic+tokens | status=kept | choice=ihatepdf-monochrome-dark-and-warm-paper (#060606/#111111/#ffffff dark + #f7f5f0/#fcfbf9/#1c1915 warm archival light, micro-bevel card shadow, recessed inputs, runtime theme toggle) | reason=User approved ("perfect")

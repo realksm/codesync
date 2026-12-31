@@ -1,5 +1,4 @@
-/* tastemaker · ref: ihatepdf.cv · mood: monochrome · modes: dark(#060606/#ffffff) + warm-paper(#f7f5f0/#1c1915) · contrast: pass (19.91:1 dark, 16.93:1 light) */
-/* tastemaker · critique: ShowTell 5 · Phil 5 · Hier 5 · Spec 5 · Restr 5 · Var 5 · ColorHarm 5 · MoodTone 5 · Type 5 · Spatial 5 · Pref 5 */
+/* CodeSync Monochrome Design System - Obsidian Dark (#060606/#ffffff) + Warm Paper Light (#f7f5f0/#1c1915) · WCAG AA contrast verified (19.91:1 dark, 16.93:1 light) */
 
 :root {
   color-scheme: dark;

@@ -8,7 +8,7 @@ Build the most reliable, privacy-first, multi-platform coding-to-GitHub Chrome e
 - **Single Atomic Commits**: Solution code, problem `README.md`, and root portfolio `README.md` pushed together cleanly.
 - **No Quota Ceiling**: Uses `chrome.storage.local` (avoiding `chrome.storage.sync`'s ~70-problem breakdown).
 - **Multi-Platform Native**: Unified `editor-bridge.js` + `widget.js` architecture supporting Monaco, Ace, CodeMirror 5/6, and `<textarea>` across 9+ coding platforms.
-- **High-Craft Monochrome UI**: Dual-mode Obsidian Dark + Warm Archival Paper Light design locked in `.tastemaker/style-lock.md` (`100/100` mechanical score gate).
+- **High-Craft Monochrome UI**: Dual-mode Obsidian Dark + Warm Archival Paper Light design verified by automated UI & WCAG AA contrast tests.
 
 ---
 
@@ -116,7 +116,7 @@ Build the most reliable, privacy-first, multi-platform coding-to-GitHub Chrome e
 
 - **Scope**
   - Finalize distinctive, collision-free name (e.g. **CommitAC**, **PassCommit**, **JudgeGit**, or user's chosen brand) across `manifest.json`, UI, icons, README, and GitHub repo.
-  - Add clean `scripts/package-extension.mjs` to bundle a clean Chrome Web Store `.zip` (excluding `tests/`, `.tastemaker/`, dev scripts).
+  - Add clean `scripts/package-extension.mjs` to bundle a clean Chrome Web Store `.zip` (excluding `tests/`, dotfiles, dev scripts).
   - Add `PRIVACY.md` (explicit zero-data-collection policy required for Chrome Web Store review).
 
 ---
@@ -127,5 +127,5 @@ Build the most reliable, privacy-first, multi-platform coding-to-GitHub Chrome e
 
 ## Quality Gates (Every Milestone)
 - `npm test` — 100% passing Node unit tests for all new core logic.
-- `taste_score.py src` — maintain **`100/100 (A+)`** (anti-slop, motion, coherence, WCAG AA contrast across Dark & Light).
+- UI tests — maintain passing visual craft, motion, SVG asset validation, and WCAG AA contrast checks across Dark & Light.
 - `node --check` on every `.js` file and full `manifest.json` asset reference verification.

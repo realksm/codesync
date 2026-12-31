@@ -110,7 +110,7 @@ test('collectExtensionFiles strictly excludes dev, test, doc, build, and dotfile
 
   // Excluded files and directories
   writeFixture('tests/sample.test.js');
-  writeFixture('.tastemaker/style-lock.md');
+  writeFixture('.cache/temp.json');
   writeFixture('.agents/agent.md');
   writeFixture('scripts/package-extension.mjs');
   writeFixture('.git/HEAD');
@@ -167,7 +167,7 @@ test('buildReleaseZip creates a valid ZIP archive with PK\\x03\\x04 header and i
 
   for (const name of zipEntries.keys()) {
     assert.ok(!name.startsWith('tests/'), 'ZIP must not contain tests/');
-    assert.ok(!name.startsWith('.tastemaker/'), 'ZIP must not contain .tastemaker/');
+    assert.ok(!name.startsWith('.'), 'ZIP must not contain hidden dotfiles or directories');
     assert.ok(!name.startsWith('scripts/'), 'ZIP must not contain scripts/');
   }
 });
