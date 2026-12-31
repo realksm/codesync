@@ -1,179 +1,140 @@
 # CodeSync
 
-[![Version](https://img.shields.io/badge/Version-3.0.2-111111?style=flat-square)](#highlights)
-[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
-[![Platforms](https://img.shields.io/badge/Platforms-10%20Active-111111?style=flat-square)](#supported-platforms)
-[![Dependencies](https://img.shields.io/badge/Build%20Step-Zero%20Dependencies-111111?style=flat-square)](#installation)
+**Every accepted solution, committed to GitHub.**
 
-A zero-build Manifest V3 Chrome extension that automatically commits your accepted solutions from **LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360** into a GitHub repository of your choice.
+CodeSync is a free Chrome extension for 10 coding sites. When your solution is accepted, it commits your code, stats and notes to a GitHub repository you own.
 
-## Highlights
+**[Download the latest release](https://github.com/realksm/codesync/releases/latest)** · [See the website](https://realksm.github.io/codesync/) · [How to install](#install)
 
-- **10 Coding Platforms (All Live-Verified) + Per-Platform Toggles**: Auto-syncs accepted submissions across LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward (including TUF+), AtCoder, CSES, and Code360 / Coding Ninjas, with per-platform enable/disable toggles, smart non-overlapping dock defaults, and a draggable 6-dot floating dock persisted per site.
-- **Single Atomic Commits & Root Portfolio `README.md`**: Uses the GitHub Git Data API (inline `POST /git/trees` content with zero blob bursts and a sequential commit queue to prevent multi-tab README races) to commit `solution.<ext>`, problem `README.md`, and an auto-updated root `README.md` portfolio dashboard in one commit, with 1-click **Rebuild Portfolio README** and automatic **Sync** from GitHub README to restore up to 5,000 synced problems locally.
-- **Smart Fine-Grained PAT & Zero-Backend GitHub Device Flow**: Connect via Personal Access Token (with Classic vs Fine-Grained detection and non-mutating sole-repo auto-selection) or zero-backend **GitHub OAuth Device Flow** (8-character login code, no backend server or client secret required).
-- **Per-Platform Repository / Branch / Base Folder Routing**: Route any platform to a separate repository, branch, or base folder (for example, LeetCode/NeetCode to `dsa-interview` and Codeforces/AtCoder/CSES to `cp-archive`), with live Git commit tree previews and multi-repo README sync.
-- **Multiple Approaches & Inline Approach Notes**: Enable **Keep Multiple Approaches** to archive additional accepted solutions as `solution-2.<ext>`, `solution-3.<ext>` without overwriting, and attach Time Complexity, Space Complexity (with 1-click Big-O presets), and approach notes directly from the floating dock, post-sync toast, or Popup search rows.
-- **Flexible Folder Templates & Portable Settings**: Organize your repo by **Difficulty**, **Topic**, **Flat**, or a **Custom Template** (`{platform}`, `{difficulty}`, `{topic}`, `{id}`, `{slug}`, `{folder}`, `{lang}`) with live Git commit tree preview, plus 1-click **Export / Import Settings JSON** (excluding your GitHub token).
-- **12-Week Activity Heatmap, Popup Search & Spaced-Repetition Review Queue**: Filter synced history by problem ID, title, slug, language, difficulty, or notes; track streaks in a monochrome 12-week Popup heatmap; and review flagged problems on a built-in `3d / 7d / 14d / 30d` schedule.
-- **Resumable Multi-Platform Historical Backfill**: Import past accepted submissions from **LeetCode** (browser session), **Codeforces** (by handle), and **AtCoder** (by username) in **Single batch commit** (~10× faster, up to 40 problems per atomic commit) or **1 commit per problem (original solve dates)** mode, with live ETA, `Retry-After` rate-limit recovery, Pause / Resume / Cancel controls, and persistent MV3 checkpoints so closing Settings never loses progress.
-- **Full Non-Truncated Code Capture & Stale-Verdict Protection**: Intercepts submission payloads directly, reads full editor buffers across **Monaco, Ace, CodeMirror 5, CodeMirror 6, and `<textarea>`**, and uses diff-only DOM verdict watching so stale Run banners or HTTP 429 throttled submits never false-commit.
-- **100% Offline Dual-Mode Monochrome UI & Privacy-First Packaging**: Ships with Obsidian Dark and Warm Archival Paper Light themes, locally bundled `.woff2` fonts (zero external third-party requests), strict token isolation in `chrome.storage.local` (documented in [PRIVACY.md](PRIVACY.md)), and a zero-dependency Chrome Web Store `.zip` packager (`npm run package`).
+<img src="docs/assets/img/dock-synced.png" width="560" alt="A CodeSync message on a problem page saying the solution was synced to GitHub, with buttons to view the commit, add a note or flag it for review." />
 
-## Supported Platforms
+**Works on:** LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES and Code360 (Coding Ninjas).
 
-| Platform | URL Coverage | Auto-Push on Accepted | Manual Push |
-| --- | --- | --- | --- |
-| **LeetCode** | `leetcode.com` | Submit/Check + GraphQL + Fallback Watcher | Yes |
-| **GeeksforGeeks** | `geeksforgeeks.org/problems/*`, `practice.geeksforgeeks.org/problems/*` | Network Hook + DOM Verdict Fallback | Yes |
-| **Codeforces** | `codeforces.com` (Problemset, Contest, Gym, Status/My, Submissions) | Cross-page Submit Capture + Live Verdict Table | Yes |
-| **HackerRank** | `hackerrank.com/challenges/*`, `hackerrank.com/contests/*` | REST Polling Hook + DOM Fallback | Yes |
-| **CodeChef** | `codechef.com/problems/*`, `/submit/*`, Contest & Practice | IDE API Hook + DOM Fallback | Yes |
-| **NeetCode** | `neetcode.io/problems/*` | Submit Hook + DOM Verdict Fallback | Yes |
-| **TakeUForward** | `takeuforward.org/*`, `tuf.plus/*` (TUF+ DSA, SQL & Practice) | Submit/Judge Hook + DOM Verdict Fallback | Yes |
-| **AtCoder** | `atcoder.jp/contests/*/tasks/*`, `atcoder.jp/contests/*/submissions/*` | Cross-page Form Submit Capture + AC Table Watcher | Yes |
-| **CSES** | `cses.fi/problemset/task/*`, `cses.fi/problemset/result/*` | Task Cache + Submit Capture + Result Page Watcher | Yes |
-| **Code360** | `naukri.com/code360/*`, `codingninjas.com/studio/*` | Network Submit/Poll Hook + DOM Verdict Fallback | Yes |
+## What lands in your repo
 
-## Repository Structure Created by CodeSync
-
-By default, solutions are organized by `[optional-base-folder/]Platform/Difficulty/Problem/` (customizable in Settings to **By Topic**, **Flat**, or any **Custom Template**):
+Each problem gets a folder with your solution and a README holding its stats and your notes. You can also have CodeSync keep an index of everything you've solved in the main README.
 
 ```text
-<your-repo>/
-├── README.md                                 # Auto-updated portfolio dashboard (optional)
+dsa-solutions/
+├── README.md                     # index of solved problems (optional)
 ├── LeetCode/Easy/0001-two-sum/
 │   ├── solution.py
-│   ├── solution-2.py                         # When "Keep Multiple Approaches" is enabled
+│   ├── solution.cpp              # another language, saved side by side
 │   └── README.md
-├── GeeksforGeeks/Medium/kadanes-algorithm/
-│   ├── solution.cpp
-│   └── README.md
-├── Codeforces/800/1950A-stair-peak-or-neither/
-│   ├── solution.cpp
-│   └── README.md
-├── HackerRank/Easy/solve-me-first/
-│   ├── solution.py
-│   └── README.md
-├── CodeChef/1000/FLOW001/
-│   ├── solution.cpp
-│   └── README.md
-├── NeetCode/Medium/group-anagrams/
-│   ├── solution.py
-│   └── README.md
-├── TakeUForward/Easy/largest-element/
-│   ├── solution.cpp
-│   └── README.md
-├── AtCoder/200/abc300-b-same-map/
-│   ├── solution.cpp
-│   └── README.md
-├── CSES/Introductory-Problems/1068-weird-algorithm/
-│   ├── solution.cpp
-│   └── README.md
-└── Code360/Medium/subarray-sum/
-    ├── solution.java
+└── Codeforces/800/1950A-stair-peak-or-neither/
+    ├── solution.cpp
     └── README.md
 ```
 
-Solving the same problem in multiple languages (for example, `solution.py` and `solution.cpp`) keeps both files side-by-side inside the same problem folder without overwriting each other.
-
-**Example commit message:**
+Commit messages carry the result:
 
 ```text
 feat(LeetCode): 0001. Two Sum [Easy] (Python3) - Runtime: 3 ms (92.4%), Memory: 17.8 MB (81.2%)
 ```
 
-## Installation
+## Install
 
-No build step or `npm install` is required.
+CodeSync isn't in the Chrome Web Store, so you load it yourself. You only do this once.
 
-1. Download `codesync-v<version>.zip` from the [latest release](https://github.com/realksm/codesync/releases/latest) and unzip it into a folder you will keep, such as `Documents/codesync`. Chrome runs the extension from that folder, so don't delete it. (Developers can `git clone https://github.com/realksm/codesync.git` instead.)
-2. Open Chrome and go to `chrome://extensions/`.
-3. Enable **Developer mode** in the top-right corner.
-4. Click **Load unpacked** and select that folder (the one containing `manifest.json`).
-5. The **CodeSync Setup** tab opens automatically:
-   - Connect your GitHub account using either:
-     - **GitHub Device Flow** *(1-click)*: click **Sign in with GitHub**, copy the 8-character code, and approve on GitHub (no manual token creation or backend server required), or
-     - **Personal Access Token (PAT)**: paste a **Classic PAT** (`repo` scope) or **Fine-grained PAT** (**Contents: Read and write** + **Metadata: Read-only** on your target repository) and click **Verify Token**.
-   - Select an existing repository or switch to **Create New Repo** to initialize one immediately.
-   - Choose your branch (and optional base folder prefix) and click **Save Configuration**.
-6. Submit an accepted solution on any supported platform. CodeSync tracks the verdict and commits automatically.
+1. Download `codesync-v<version>.zip` from the [latest release](https://github.com/realksm/codesync/releases/latest) and unzip it into a folder you'll keep, such as `Documents/codesync`. Chrome runs CodeSync from that folder, so don't delete it.
+2. Go to `chrome://extensions` and turn on **Developer mode** in the top-right corner.
+3. Click **Load unpacked** and choose the folder that contains `manifest.json`.
+4. The setup tab opens by itself. [Connect GitHub](#connect-github), choose a repository, and click **Save Configuration**.
+5. Solve something. Your next accepted solution is committed for you.
 
-### Updating
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/img/repo-light.webp" />
+  <img src="docs/assets/img/repo-dark.webp" width="570" alt="CodeSync settings for choosing a repository, branch, base folder and folder layout." />
+</picture>
 
-Chrome does not auto-update extensions installed this way, so the CodeSync popup tells you when a new version is available.
+## Connect GitHub
+
+You decide how much access CodeSync gets. It commits your solutions the same way with any of these.
+
+| Way to connect | What it can reach | Pick it if |
+| --- | --- | --- |
+| **Sign in with GitHub** | Every repository you can write to | You want the quickest setup |
+| **Fine-grained token** | Only the repositories you select | You want the tightest control |
+| **Classic token** | Every repository you can write to with `repo`, or only public ones with `public_repo` | A fine-grained token won't work, such as for a repo where you're an outside collaborator |
+
+**To sign in,** open the **GitHub Device Flow** tab, click **Sign in with GitHub**, and enter the 8-character code on GitHub.
+
+<details>
+<summary><b>To use a fine-grained token for one repo</b></summary>
+
+1. Create the repository on GitHub first, if you don't have one yet.
+2. Open [GitHub's token page](https://github.com/settings/personal-access-tokens/new?name=CodeSync&contents=write) and choose an expiration date.
+3. Under **Repository access**, choose **Only select repositories** and pick that repo.
+4. Check that **Contents** is set to **Read and write**. The link above fills this in.
+5. Generate the token, paste it in the **Personal Access Token** tab in CodeSync, and click **Verify Token**.
+
+When the token expires, syncing stops until you paste in a new one.
+
+</details>
+
+To use a classic token instead, [create one on GitHub](https://github.com/settings/tokens/new?scopes=repo&description=CodeSync) and paste it in the same tab.
+
+## What else it does
+
+### Notes and reviews
+
+A small dock on the problem page lets you add time and space complexity and a note, which are saved to that problem's README. Flag a problem to review it again after 3, 7, 14 and 30 days.
+
+<img src="docs/assets/img/dock-note.png" width="440" alt="The CodeSync note window with time complexity O(1), space complexity O(n) and a short written note." />
+
+### Your practice at a glance
+
+The popup shows your solved count, a 12-week activity map, your streak, reviews that are due and a searchable history.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/img/popup-light.webp" />
+  <img src="docs/assets/img/popup-dark.webp" width="340" alt="CodeSync popup with demo data: 22 solved, an activity map, one review due and recent syncs." />
+</picture>
+
+### Import past solutions
+
+Bring in accepted solutions from LeetCode (while signed in), Codeforces (by handle) and AtCoder (by username). Commit them in batches, or one per problem with its original date. You can pause and pick it up later.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/img/import-light.webp" />
+  <img src="docs/assets/img/import-dark.webp" width="570" alt="Import settings with a choice of platform, batch limit and commit mode." />
+</picture>
+
+### Settings worth knowing
+
+- **Folder layout:** organize by difficulty, by topic, flat, or with your own template.
+- **Separate repos:** send each site to a different repository, branch or folder.
+- **Keep Multiple Approaches:** save another solution in the same language as `solution-2` instead of replacing the first.
+- **Site switches:** turn off any site you don't want synced.
+- **Export and import settings:** move your setup to another computer. Your GitHub token is left out.
+
+## Updating
+
+Chrome doesn't update extensions installed this way, so the popup tells you when there's a new version.
 
 1. Download the new zip from the [latest release](https://github.com/realksm/codesync/releases/latest).
-2. Replace the contents of your existing CodeSync folder with the new files.
-3. Go to `chrome://extensions/` and click the reload icon on CodeSync. Your settings and history are kept.
+2. Replace the files in your CodeSync folder with the new ones.
+3. Go to `chrome://extensions` and click the reload icon on CodeSync. Your settings and history stay.
 
-> **Updating from v3.0.1 or earlier (one time only):** v3.0.2 gives CodeSync a permanent extension ID, so Chrome treats it as a new extension. In the old version's Settings, click **Export Settings JSON**, then remove the old version from `chrome://extensions/`. Load v3.0.2 using the installation steps above, connect GitHub, choose your repository, and click **Import Settings JSON**. **Sync** in the popup restores your solved history from your GitHub README.
+<details>
+<summary><b>Coming from v3.0.1 or earlier? Do this once</b></summary>
 
-## Architecture
+v3.0.2 gave CodeSync a permanent extension ID, so Chrome treats it as a new extension.
 
-```text
-codesync/
-├── manifest.json                       # MV3 manifest (v3.0.2, 10 platforms, MAIN + ISOLATED world scripts)
-├── PRIVACY.md                          # Chrome Web Store privacy policy & data-handling disclosures
-├── icons/                              # Generated monochrome PNG toolbar icons (16, 32, 48, 128)
-├── scripts/
-│   ├── generate-icons.mjs              # Zero-dependency PNG icon generator
-│   └── package-extension.mjs           # Zero-dependency Chrome Web Store .zip release packager
-├── src/
-│   ├── assets/
-│   │   ├── fonts/                      # Bundled local WOFF2 subsets (Archivo, IBM Plex Sans/Mono)
-│   │   └── logos/                      # Monochrome SVG marks for all 10 platforms + GitHub
-│   ├── background/
-│   │   ├── github-client.js            # GitHub REST & Git Data API client (inline trees, sole-repo probe, fallback)
-│   │   ├── github-device-auth.js       # Zero-backend GitHub OAuth Device Flow client & session manager
-│   │   ├── sync-engine.js              # Sequential commit queue, per-platform routing, notes, batch & README sync
-│   │   ├── backfill-engine.js          # Resumable rate-limited backfill queue with checkpoints & Retry-After
-│   │   ├── multi-platform-backfill.js  # Codeforces & AtCoder historical accepted-submission fetchers & parsers
-│   │   ├── leetcode-backfill-runner.js # Unified LeetCode/Codeforces/AtCoder backfill runner & alarm keepalive
-│   │   ├── platform-injections.js      # Platform tab auto-injection registry
-│   │   └── service-worker.js           # MV3 worker, origin guard & message router
-│   ├── platforms/
-│   │   ├── platform-registry.js        # Normalized submission contract & 10-platform active registry
-│   │   ├── shared/
-│   │   │   ├── editor-bridge.js        # Universal MAIN-world reader (Monaco/Ace/CM5/CM6/textarea) & fetch/XHR hook
-│   │   │   └── widget.js               # Unified Shadow DOM dock (all 10 platforms), drag, notes, review & diff DOM watcher
-│   │   ├── leetcode/                   # Submit/check + GraphQL interceptor & backup verdict poller
-│   │   ├── geeksforgeeks/              # Practice submit/verdict interceptor + DOM fallback
-│   │   ├── codeforces/                 # Form submit capture + cross-page live status table observer
-│   │   ├── hackerrank/                 # Challenge REST polling interceptor + metadata fetcher
-│   │   ├── codechef/                   # IDE submit/status interceptor + problem API fetcher
-│   │   ├── neetcode/                   # Submit-only network hook + Monaco reader + DOM fallback
-│   │   ├── takeuforward/               # TUF / TUF+ submit & judge hook + Monaco reader + DOM fallback
-│   │   ├── atcoder/                    # Task cache, submit form capture & AC verdict table watcher
-│   │   ├── cses/                       # Task cache, submit capture & result page verdict watcher
-│   │   └── code360/                    # Network submit/poll hook + DOM verdict fallback
-│   ├── onboarding/                     # Setup & settings workbench (wizard, commit preview, export/import, backfill)
-│   ├── popup/                          # Toolbar dashboard (KPIs, search, inline notes, 12-week heatmap, reviews, sync)
-│   └── shared/                         # Constants, languages, formatter, readme-index, review-scheduler, storage, theme
-└── tests/                              # Node.js built-in test runner suites (zero external dependencies)
-```
+1. In the old version's Settings, click **Export Settings JSON**.
+2. Remove the old version on `chrome://extensions`.
+3. [Install](#install) the latest version, connect GitHub and choose your repository.
+4. Click **Import Settings JSON**.
+5. Click **Sync** in the popup to restore your solved history from your GitHub README.
 
-## Adding Another Platform
-
-1. Register the platform metadata in `src/platforms/platform-registry.js`.
-2. Add `src/platforms/<platform>/page-interceptor.js` (reusing `src/platforms/shared/editor-bridge.js`) and `src/platforms/<platform>/content-script.js` (reusing `src/platforms/shared/widget.js`).
-3. Add the platform's host permissions and content script entries to `manifest.json` and `PLATFORM_INJECTIONS` in `src/background/platform-injections.js`.
-
-## Development, Testing & Packaging
-
-Requires Node.js 20+ (uses the built-in `node:test` runner with zero external packages):
-
-```bash
-# Run all unit tests (zero external dependencies)
-npm test
-
-# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.2.zip
-npm run package
-
-# Regenerate extension PNG icons
-npm run generate-icons
-```
+</details>
 
 ## Privacy
 
-See [PRIVACY.md](PRIVACY.md) for complete details on local storage, GitHub API communication, and zero-telemetry guarantees.
+Your GitHub token is stored in your browser and sent only to GitHub. CodeSync has no server, no analytics and no tracking. The [privacy policy](PRIVACY.md) lists every request it makes.
+
+## Help and development
+
+Something not working? [Report a problem](https://github.com/realksm/codesync/issues). To run CodeSync from source, see how it's built or add a site, read [DEVELOPMENT.md](DEVELOPMENT.md).
+
+CodeSync is not affiliated with GitHub or the coding sites it supports.

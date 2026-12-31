@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- Generated from PRIVACY.md by `npm run build:privacy`. Do not edit. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodeSync privacy policy</title>
+    <meta name="description" content="What CodeSync stores, every request it makes, and how to remove your data." />
+    <link rel="canonical" href="https://realksm.github.io/codesync/privacy.html" />
+    <link rel="icon" type="image/png" href="assets/img/icon32.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav wrap">
+      <a class="brand" href="./"><img src="assets/img/icon128.png" width="26" height="26" alt="" />CodeSync</a>
+      <nav aria-label="Main">
+        <a href="./">Home</a>
+        <a href="https://github.com/realksm/codesync">GitHub</a>
+        <button type="button" class="theme-toggle" hidden>Light</button>
+      </nav>
+    </header>
+    <main id="main" class="doc wrap">
+<h1>Privacy Policy for CodeSync</h1>
+<p><strong>Effective Date:</strong> December 31, 2026<br /><strong>Extension:</strong> CodeSync (Chrome Manifest V3 Extension)</p>
+<p>CodeSync is built with a strict privacy-first, 100% client-side architecture. Your code, problem history, and GitHub credentials are stored on your device. Solutions are sent only to your GitHub repository, and your GitHub credentials are sent only to GitHub.</p>
+<h2>1. Zero Telemetry, Zero Analytics, Zero Backend Servers</h2>
+<ul>
+<li><strong>No telemetry or analytics:</strong> CodeSync does not collect usage metrics, behavioral analytics, crash reports, or advertising identifiers.</li>
+<li><strong>No third-party backend or OAuth relay servers:</strong> CodeSync runs entirely inside your browser. There is no CodeSync server, proxy, or intermediary database that ever receives your source code, GitHub token, or account details.</li>
+<li><strong>No data sale:</strong> We do not sell, rent, or trade user data. Data leaves your browser only through the requests listed below, each of which provides a feature you use.</li>
+<li><strong>No external font or icon requests:</strong> All typography (<code>.woff2</code> font subsets) and SVG platform icons are bundled locally inside the extension package.</li>
+</ul>
+<p>The extension makes network requests only to:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Destination</th><th scope="col">When</th><th scope="col">What is sent</th></tr></thead><tbody>
+<tr><td><code>https://api.github.com</code></td><td>Connecting your account, choosing a repository, syncing, and refreshing your history from your GitHub README (also done periodically when you open the Popup)</td><td>Your GitHub token, repository details, and the solutions and README content being committed</td></tr>
+<tr><td><code>https://api.github.com</code> (update check)</td><td>When you open the Popup, at most once every 12 hours, unless installed from an extension store</td><td>A public request for the latest CodeSync version, without your token or account details</td></tr>
+<tr><td><code>https://github.com/login</code></td><td>Only if you use <strong>Sign in with GitHub</strong></td><td>CodeSync's public OAuth Client ID (or your own, if you set one) and the one-time login code</td></tr>
+<tr><td><code>https://avatars.githubusercontent.com</code></td><td>When Settings shows your connected account</td><td>A standard image request for your GitHub profile picture</td></tr>
+<tr><td>The supported coding platforms</td><td>On their pages, and during imports you start</td><td>Requests for your own submissions and problem details, using your existing login on that site where needed. Codeforces imports also send the handle you enter</td></tr>
+<tr><td><code>https://kenkoooo.com</code> (AtCoder Problems, a third-party service)</td><td>Only if you run an <strong>AtCoder</strong> import</td><td>The AtCoder username you enter, to look up its public submission list</td></tr>
+</tbody></table></div>
+<h2>2. Data Stored Locally on Your Device</h2>
+<p>CodeSync uses Chrome's local extension storage (<code>chrome.storage.local</code>) and extension-page <code>localStorage</code> to operate. None of this data is synced to external servers by CodeSync.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Storage Key</th><th scope="col">Location</th><th scope="col">Purpose</th></tr></thead><tbody>
+<tr><td><code>codesync_config</code></td><td><code>chrome.storage.local</code></td><td>Stores your GitHub token (a Personal Access Token, or the OAuth token issued by <strong>Sign in with GitHub</strong>), the OAuth Client ID used for sign-in, GitHub username and avatar URL, selected repository (<code>owner/repo</code>), target branch, optional base folder, folder template preset, per-platform repository routes and disable list, and sync preferences (such as Auto-Push, Floating Dock visibility, multiple approaches, README generation, and root README updates).</td></tr>
+<tr><td><code>codesync_history</code></td><td><code>chrome.storage.local</code></td><td>Stores up to 5,000 sync log entries (platform, problem title, slug, difficulty, language, sync status, commit/solution links, approach notes cache, and retry payloads capped to the latest 20 failed pushes) to power the Popup dashboard, search, 12-week activity heatmap, and 1-click retry.</td></tr>
+<tr><td><code>codesync_pushed_submissions</code></td><td><code>chrome.storage.local</code></td><td>Stores up to 5,000 recent submission identifiers locally to prevent duplicate commits for the same accepted submission.</td></tr>
+<tr><td><code>codesync_device_auth_session</code></td><td><code>chrome.storage.session</code></td><td>Holds an in-progress <strong>Sign in with GitHub</strong> attempt (login code, expiry time, and briefly the issued token until it is verified and saved) so sign-in is not lost if Chrome pauses the extension. Kept in memory only, never written to disk, and removed when sign-in finishes, fails, or is cancelled, or when the browser closes.</td></tr>
+<tr><td><code>codesync_reviews</code></td><td><code>chrome.storage.local</code></td><td>Stores your locally flagged spaced-repetition review items (problem key, title, URL, difficulty, current stage, and next due timestamp for the <code>3d / 7d / 14d / 30d</code> schedule) to power the Popup review queue and dock flag button.</td></tr>
+<tr><td><code>codesync_backfill_status</code> &amp; <code>codesync_backfill_checkpoint</code></td><td><code>chrome.storage.local</code></td><td>Persists LeetCode, Codeforces, or AtCoder import progress and a resumable checkpoint of the remaining submissions (which can include their solution code) so closing the Settings tab or restarting Chrome's service worker does not lose progress during an import. Cleared when the import completes or is cancelled.</td></tr>
+<tr><td><code>codesync_backfill_handles</code></td><td>Extension <code>localStorage</code></td><td>Remembers the Codeforces handle and AtCoder username you enter for imports.</td></tr>
+<tr><td><code>codesync_last_readme_sync_at</code></td><td><code>chrome.storage.local</code></td><td>Stores when your history was last refreshed from your GitHub README.</td></tr>
+<tr><td><code>codesync_update_check</code></td><td><code>chrome.storage.local</code></td><td>Stores the latest CodeSync version number and when it was last checked.</td></tr>
+<tr><td><code>codesync_theme</code></td><td><code>chrome.storage.local</code> and extension <code>localStorage</code></td><td>Stores your selected UI color theme (<code>dark</code> or <code>light</code>) across the Popup and Settings tabs.</td></tr>
+<tr><td><code>codesync_dock_pos_&lt;platform&gt;</code></td><td>Coding platform site <code>localStorage</code></td><td>Stores your optional dragged position for the in-page floating dock per coding platform (only when you drag the dock; double-click resets it).</td></tr>
+</tbody></table></div>
+<h2>3. GitHub Token Handling &amp; Isolation</h2>
+<p>You can connect with a Personal Access Token (PAT) you create, or with <strong>Sign in with GitHub</strong> (GitHub's OAuth Device Flow). Both are handled the same way:</p>
+<ul>
+<li><strong>Sign in with GitHub</strong> requests GitHub's <code>repo</code> scope, which grants read and write access to your public and private repositories. For narrower access, use a fine-grained PAT limited to one repository.</li>
+<li>Your saved GitHub token is stored in <code>chrome.storage.local</code>. During sign-in, a newly issued OAuth token is held briefly in <code>chrome.storage.session</code> until it is verified.</li>
+<li>The saved token is read exclusively by the extension's background service worker and is transmitted <strong>only</strong> over HTTPS to <code>https://api.github.com/*</code>.</li>
+<li>Web pages and injected content scripts on coding platforms <strong>never</strong> receive your GitHub token. The background service worker enforces extension-origin checks on privileged messages and returns only a sanitized public configuration (without the token) to content scripts.</li>
+</ul>
+<h2>4. Permissions &amp; Exact Justification</h2>
+<p>CodeSync requests only the permissions required to detect accepted solutions and commit them directly to your GitHub repository.</p>
+<h3>Extension Permissions</h3>
+<ul>
+<li><strong><code>storage</code></strong>: Persists your GitHub token, in-progress GitHub sign-in, repository settings, sync toggles, theme preference, deduplication IDs, spaced-repetition review items, backfill checkpoints, and local sync history in <code>chrome.storage.local</code> and <code>chrome.storage.session</code>.</li>
+<li><strong><code>scripting</code></strong>: Injects CodeSync's editor bridge and content scripts into already-open supported coding platform tabs immediately after installation or extension reload (so you do not have to refresh existing problem pages), and reads your past submissions through a <code>leetcode.com</code> or <code>codeforces.com</code> tab only when you explicitly click Start Import in Settings.</li>
+<li><strong><code>alarms</code></strong>: Keeps the Manifest V3 background service worker awake during active user-initiated historical backfill imports so long multi-problem imports or rate-limit waits do not time out if you close the Settings tab. Cleared immediately when the import finishes, pauses, or is cancelled.</li>
+</ul>
+<h3>Host Permissions</h3>
+<ul>
+<li><strong><code>https://api.github.com/*</code></strong>: Used by the background service worker to verify your token, list repositories and branches, optionally create a repository when you request it, and push atomic Git commits containing your accepted solution code and problem <code>README.md</code> (plus optional root <code>README.md</code> index updates). The Popup also uses it to check for a newer CodeSync release, without your token.</li>
+<li><strong><code>https://github.com/login/device/*</code></strong> and <strong><code>https://github.com/login/oauth/*</code></strong>: Used exclusively when you explicitly choose <strong>GitHub Device Flow</strong> sign-in in Settings to request a one-time device login code and exchange it directly with GitHub (zero intermediary servers).</li>
+<li><strong><code>https://kenkoooo.com/atcoder/*</code></strong>: Used exclusively when you explicitly run an <strong>AtCoder</strong> historical backfill import in Settings to look up your public accepted submission list by username before fetching your solution code from <code>atcoder.jp</code>.</li>
+<li><strong><code>https://leetcode.com/*</code></strong>: Detects accepted LeetCode submissions, reads the full editor code and problem metadata (title, difficulty, topics, runtime/memory stats, problem statement), supports user-initiated past-submission backfill, and displays the optional floating sync dock.</li>
+<li><strong><code>https://www.geeksforgeeks.org/*</code></strong> and <strong><code>https://practice.geeksforgeeks.org/*</code></strong>: Detects accepted GeeksforGeeks Practice submissions, reads the full editor code and problem metadata, and displays the optional floating sync dock.</li>
+<li><strong><code>https://codeforces.com/*</code></strong>: Captures submitted source code and watches live accepted verdicts across Codeforces problemset, contest, gym, and status pages, and displays the optional floating sync dock. Also looks up accepted submissions and their source code when you run a <strong>Codeforces</strong> import.</li>
+<li><strong><code>https://www.hackerrank.com/*</code></strong>: Detects accepted HackerRank challenge and contest submissions, reads the editor code and challenge metadata, and displays the optional floating sync dock.</li>
+<li><strong><code>https://www.codechef.com/*</code></strong>: Detects accepted CodeChef IDE submissions, reads the editor code and problem details, and displays the optional floating sync dock.</li>
+<li><strong><code>https://neetcode.io/*</code></strong>: Detects accepted NeetCode submissions, reads the editor code and problem metadata, and displays the optional floating sync dock.</li>
+<li><strong><code>https://takeuforward.org/*</code></strong>, <strong><code>https://www.takeuforward.org/*</code></strong>, and <strong><code>https://tuf.plus/*</code></strong>: Detects accepted TakeUForward and TUF+ submissions, reads the editor code and problem metadata, and displays the optional floating sync dock.</li>
+<li><strong><code>https://atcoder.jp/*</code></strong>: Captures submitted AtCoder code and watches live AC verdicts on contest submission pages, reads problem metadata, and displays the optional floating sync dock. Also fetches your submission source code when you run an <strong>AtCoder</strong> import.</li>
+<li><strong><code>https://cses.fi/*</code></strong>: Captures submitted CSES solutions, reads task metadata and result page verdicts, and displays the optional floating sync dock.</li>
+<li><strong><code>https://www.naukri.com/code360/*</code></strong>, <strong><code>https://naukri.com/code360/*</code></strong>, and <strong><code>https://www.codingninjas.com/studio/*</code></strong>: Detects accepted Code360 / Coding Ninjas submissions, reads the editor code and problem metadata, and displays the optional floating sync dock.</li>
+</ul>
+<h2>5. How to Clear Your Data &amp; Revoke Access</h2>
+<p>You have full control over all locally stored data at any time:</p>
+<ol>
+<li><strong>Disconnect your GitHub account (removes the saved token):</strong> Open CodeSync <strong>Settings</strong> → Step <code>01 Connect GitHub Account</code> → click <strong>Disconnect</strong> → click <strong>Confirm Disconnect?</strong>. This immediately clears your saved GitHub token from <code>chrome.storage.local</code> and resets setup status.</li>
+<li><strong>Clear local sync history:</strong> Open the CodeSync toolbar <strong>Popup</strong> → in the <strong>Recent Syncs</strong> header, click <strong>Clear</strong> → click <strong>Confirm Clear?</strong>. This erases all locally stored sync history entries and any cached retry payloads.</li>
+<li><strong>Uninstall the extension:</strong> Go to <code>chrome://extensions/</code>, find <strong>CodeSync</strong>, and click <strong>Remove</strong>. Chrome permanently deletes all extension storage associated with CodeSync.</li>
+<li><strong>Revoke access on GitHub:</strong> Disconnecting or uninstalling removes the token from your browser but does not revoke it on GitHub.<ul><li>If you used <strong>Sign in with GitHub</strong>: go to <strong>GitHub Settings → Applications → Authorized OAuth Apps</strong>, choose CodeSync (or your own OAuth app), and revoke it.</li><li>If you used a Personal Access Token: delete it from <strong>GitHub Settings → Developer settings → Personal access tokens</strong>.</li></ul></li>
+</ol>
+<p>Commits already pushed to your GitHub repository remain in your repository under your GitHub account settings and are governed by GitHub's own privacy policy.</p>
+<h2>6. Chrome Web Store User Data Policy Compliance</h2>
+<p>CodeSync's use of information received from Chrome APIs and supported coding platforms adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. Data accessed by CodeSync is used solely to provide the user-requested GitHub synchronization feature and is never transferred to third parties except as needed for the features you use (the destinations listed in Section 1), used for advertising, or used for profiling.</p>
+<h2>7. Policy Updates &amp; Contact</h2>
+<p>If this privacy policy changes materially, the updated version will be published in the CodeSync repository (<code>PRIVACY.md</code>) with a revised effective date. For privacy questions or security reports, please open an issue on the CodeSync GitHub repository.</p>
+    </main>
+  </body>
+</html>

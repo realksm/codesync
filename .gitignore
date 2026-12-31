@@ -1,5 +1,6 @@
 # Local agent skills & preview scratch files
 .agents/
+.claude/
 skills-lock.json
 palette-preview.html
 

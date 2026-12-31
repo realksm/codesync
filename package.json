@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "generate-icons": "node scripts/generate-icons.mjs",
-    "package": "node scripts/package-extension.mjs"
+    "package": "node scripts/package-extension.mjs",
+    "build:privacy": "node scripts/build-privacy-page.mjs"
   }
 }

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodeSync: accepted solutions, committed to GitHub</title>
+    <meta name="description" content="A free Chrome extension that commits your accepted solutions from LeetCode, Codeforces, GeeksforGeeks and 7 more coding sites to a GitHub repository you own." />
+    <link rel="canonical" href="https://realksm.github.io/codesync/" />
+    <meta property="og:title" content="CodeSync: accepted solutions, committed to GitHub" />
+    <meta property="og:description" content="A free Chrome extension for 10 coding sites. Get an Accepted verdict and your code, stats and notes land in your own repository." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://realksm.github.io/codesync/" />
+    <meta property="og:image" content="https://realksm.github.io/codesync/assets/img/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="assets/img/icon32.png" />
+    <link rel="apple-touch-icon" href="assets/img/icon128.png" />
+    <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav wrap">
+      <a class="brand" href="./"><img src="assets/img/icon128.png" width="26" height="26" alt="" />CodeSync</a>
+      <nav aria-label="Main">
+        <a href="#repo">Your repo</a>
+        <a href="#install">Install</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/realksm/codesync">GitHub</a>
+        <button type="button" class="theme-toggle" hidden>Light</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap">
+        <h1>Every accepted solution, committed to GitHub.</h1>
+        <div class="hero-side">
+          <p>CodeSync is a free Chrome extension for 10 coding sites. Get an Accepted verdict, and your code, stats and notes land in a repository you own.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+            <a class="btn" href="#install">See how to install</a>
+          </div>
+        </div>
+
+        <figure class="demo" data-phase="synced" aria-label="Demo: an accepted solution on a coding site becomes a commit in a GitHub repository.">
+          <div class="demo-panes" aria-hidden="true">
+            <div class="pane pane-judge">
+              <div class="pane-bar">
+                <img class="mark" data-demo="logo" src="assets/logos/leetcode.svg" width="16" height="16" alt="" />
+                <span data-demo="problem">0146. LRU Cache</span>
+                <span class="verdict">Accepted</span>
+              </div>
+              <pre class="code"><code data-demo="code">class LRUCache:
+    def __init__(self, capacity):
+        self.cap = capacity
+        self.data = OrderedDict()
+
+    def get(self, key):
+        if key not in self.data:
+            return -1
+        self.data.move_to_end(key)
+        return self.data[key]</code></pre>
+              <span class="submit">Submit</span>
+              <div class="dock">
+                <span class="dock-dot"></span>
+                <span><b data-demo="dock">Synced · Push Update</b><small>you/dsa-solutions</small></span>
+              </div>
+            </div>
+            <div class="pane pane-repo">
+              <div class="pane-bar">
+                <img class="mark" src="assets/logos/github.svg" width="16" height="16" alt="" />
+                <span>you/dsa-solutions</span>
+                <span class="branch">main</span>
+              </div>
+              <p class="commit"><span class="commit-dot"></span><span data-demo="commit">feat(LeetCode): 0146. LRU Cache [Medium] (Python3) - Runtime: 98 ms (91.4%), Memory: 78.2 MB (64.8%)</span></p>
+              <ul class="files" data-demo="files">
+                <li class="new"><span>LeetCode/Medium/0146-lru-cache/</span><b>solution.py</b></li>
+                <li class="new"><span>LeetCode/Medium/0146-lru-cache/</span><b>README.md</b></li>
+                <li class="new"><span></span><b>README.md</b><em>updated</em></li>
+                <li><span>LeetCode/Easy/0001-two-sum/</span><b>solution.py</b></li>
+                <li><span>CSES/Introductory-Problems/1068-weird-algorithm/</span><b>solution.cpp</b></li>
+              </ul>
+            </div>
+          </div>
+          <figcaption>
+            <span>Simulated example. Your browser commits straight to your repository.</span>
+            <button type="button" class="demo-toggle" hidden>Pause demo</button>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="sites wrap" aria-labelledby="sites-title">
+        <h2 id="sites-title">One repo for all ten sites</h2>
+        <ul>
+          <li><img class="mark" src="assets/logos/leetcode.svg" width="22" height="22" alt="" />LeetCode<small>imports past solutions</small></li>
+          <li><img class="mark" src="assets/logos/codeforces.svg" width="22" height="22" alt="" />Codeforces<small>imports past solutions</small></li>
+          <li><img class="mark" src="assets/logos/atcoder.svg" width="22" height="22" alt="" />AtCoder<small>imports past solutions</small></li>
+          <li><img class="mark" src="assets/logos/geeksforgeeks.svg" width="22" height="22" alt="" />GeeksforGeeks</li>
+          <li><img class="mark" src="assets/logos/hackerrank.svg" width="22" height="22" alt="" />HackerRank</li>
+          <li><img class="mark" src="assets/logos/codechef.svg" width="22" height="22" alt="" />CodeChef</li>
+          <li><img class="mark" src="assets/logos/neetcode.svg" width="22" height="22" alt="" />NeetCode</li>
+          <li><img class="mark" src="assets/logos/takeuforward.svg" width="22" height="22" alt="" />TakeUForward</li>
+          <li><img class="mark" src="assets/logos/cses.svg" width="22" height="22" alt="" />CSES</li>
+          <li><img class="mark" src="assets/logos/code360.svg" width="22" height="22" alt="" />Code360</li>
+        </ul>
+      </section>
+
+      <section class="repo wrap" id="repo" aria-labelledby="repo-title">
+        <div class="section-head">
+          <h2 id="repo-title">A repo people can actually read</h2>
+          <p>Each problem gets its own folder and README. An optional index at the root keeps count, and anything you wrote there yourself stays put.</p>
+        </div>
+        <div class="repo-view">
+          <pre class="tree" aria-label="Example repository folders">dsa-solutions/
+├── README.md
+├── LeetCode/
+│   ├── Easy/
+│   │   └── 0001-two-sum/
+│   └── Medium/
+│       └── <mark>0146-lru-cache/</mark>
+│           ├── solution.py
+│           └── <mark>README.md</mark>
+├── Codeforces/
+│   └── 800/
+│       └── 1950A-stair-peak.../
+└── NeetCode/
+    └── Medium/
+        └── group-anagrams/</pre>
+          <article class="readme" aria-label="Example problem README">
+            <h3>0146. LRU Cache</h3>
+            <p class="badges"><span>LeetCode</span><span class="medium">Medium</span><span>Python3</span></p>
+            <p><b>Topics:</b> Hash Table · Linked List · Design</p>
+            <table>
+              <thead><tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Percentile</th></tr></thead>
+              <tbody>
+                <tr><td>Runtime</td><td>98 ms</td><td>Beats 91.40%</td></tr>
+                <tr><td>Memory</td><td>78.2 MB</td><td>Beats 64.80%</td></tr>
+              </tbody>
+            </table>
+            <h4>Approach &amp; Complexity</h4>
+            <p>Time <code>O(1)</code>, space <code>O(n)</code>. OrderedDict keeps recency order. Evict from the front when full.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="note wrap" aria-labelledby="note-title">
+        <img src="assets/img/dock-note.png" width="880" height="840" loading="lazy" alt="The CodeSync note window with time complexity O(1), space complexity O(n) and a short written note, above the dock showing Synced." />
+        <div>
+          <h2 id="note-title">Write down why it worked, before you forget</h2>
+          <p>A small dock sits on the problem page. Add complexity and a note, and it's saved to that problem's README. Flag the ones you struggled with to see them again after 3, 7, 14 and 30 days.</p>
+          <p class="quiet">Dock in the way? Drag it somewhere else, or turn it off.</p>
+        </div>
+      </section>
+
+      <section class="popup wrap" aria-labelledby="popup-title">
+        <div>
+          <h2 id="popup-title">Your practice at a glance</h2>
+          <p>Click the CodeSync icon in your toolbar to see how your practice is going.</p>
+          <dl class="facts">
+            <div><dt>Solved</dt><dd>Your total, split into easy, medium and hard.</dd></div>
+            <div><dt>Activity</dt><dd>The last 12 weeks, with your current and best streak.</dd></div>
+            <div><dt>Due for review</dt><dd>Problems you flagged that are ready for another try.</dd></div>
+            <div><dt>History</dt><dd>Search past syncs by problem, language or note.</dd></div>
+          </dl>
+        </div>
+        <div class="popup-shot">
+          <img class="shot for-dark" src="assets/img/popup-dark.webp" width="760" height="1520" loading="lazy" alt="CodeSync popup with demo data: 22 solved, an activity map, one review due and recent syncs." />
+          <img class="shot for-light" src="assets/img/popup-light.webp" width="760" height="1520" loading="lazy" alt="CodeSync popup with demo data: 22 solved, an activity map, one review due and recent syncs." />
+        </div>
+      </section>
+
+      <section class="import wrap" id="import" aria-labelledby="import-title">
+        <div class="section-head">
+          <h2 id="import-title">Bring the solutions you already have</h2>
+          <p>Solved plenty before installing CodeSync? Import those too, from three of the ten sites. You can pause and pick it up later.</p>
+        </div>
+        <div class="import-view">
+          <div>
+            <img class="shot for-dark" src="assets/img/import-dark.webp" width="1140" height="582" loading="lazy" alt="Import settings with a choice of platform, batch limit and commit mode." />
+            <img class="shot for-light" src="assets/img/import-light.webp" width="1140" height="582" loading="lazy" alt="Import settings with a choice of platform, batch limit and commit mode." />
+          </div>
+          <dl class="facts">
+            <div><dt>LeetCode</dt><dd>Be signed in to LeetCode in the same browser.</dd></div>
+            <div><dt>Codeforces</dt><dd>Enter your handle.</dd></div>
+            <div><dt>AtCoder</dt><dd>Enter your username.</dd></div>
+            <div><dt>Commits</dt><dd>One commit for the whole batch, or one per problem with its original date.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="install wrap" id="install" aria-labelledby="install-title">
+        <div class="section-head">
+          <h2 id="install-title">Install it in five steps</h2>
+          <p>CodeSync isn't in the Chrome Web Store, so you load it yourself. You only do this once.</p>
+        </div>
+        <ol>
+          <li>
+            <div><h3>Download and unzip</h3><p>Get <code>codesync-v….zip</code> from the <a href="https://github.com/realksm/codesync/releases/latest">latest release</a>. Unzip it into a folder you'll keep, because Chrome runs CodeSync from there.</p></div>
+            <div class="step-art" aria-hidden="true"><span class="path">Documents/<b>codesync</b></span></div>
+          </li>
+          <li>
+            <div><h3>Turn on Developer mode</h3><p>Type <code>chrome://extensions</code> in the address bar. The switch is in the top-right corner.</p></div>
+            <div class="step-art" aria-hidden="true"><span>Developer mode</span><i class="switch"></i></div>
+          </li>
+          <li>
+            <div><h3>Load the folder</h3><p>Click <b>Load unpacked</b> and choose the folder that contains <code>manifest.json</code>.</p></div>
+            <div class="step-art" aria-hidden="true"><span class="btn btn-small">Load unpacked</span></div>
+          </li>
+          <li>
+            <div><h3>Connect GitHub</h3><p>The setup tab opens by itself. For the quickest way in, open the <b>GitHub Device Flow</b> tab, click <b>Sign in with GitHub</b> and enter the 8-character code. Want tighter control? <a href="#access">Use your own token</a>.</p></div>
+            <div class="step-art" aria-hidden="true"><span class="device">ABCD-1234</span></div>
+          </li>
+          <li>
+            <div><h3>Pick a repo and solve something</h3><p>Choose a repository or create one, then save. Your next accepted solution is committed for you.</p></div>
+            <div class="step-art" aria-hidden="true"><i class="live"></i><span>Synced</span></div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="access wrap" id="access" aria-labelledby="access-title">
+        <div class="section-head">
+          <h2 id="access-title">You decide how much access it gets</h2>
+          <p>Signing in is quickest. A personal access token (PAT) takes a few more clicks, and lets you set the limits yourself. CodeSync commits your solutions the same way with any of them.</p>
+        </div>
+        <table class="compare">
+          <thead><tr><th scope="col">Way to connect</th><th scope="col">What it can reach</th><th scope="col">When it ends</th><th scope="col">Pick it if</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Sign in with GitHub</th><td data-label="Reaches">Every repository you can write to</td><td data-label="Ends">When you revoke it, or after a year unused</td><td data-label="Pick it if">You want to be set up in a minute</td></tr>
+            <tr><th scope="row">Fine-grained token</th><td data-label="Reaches">Only the repositories you select</td><td data-label="Ends">On the date you set</td><td data-label="Pick it if">You want the tightest control</td></tr>
+            <tr><th scope="row">Classic token</th><td data-label="Reaches">Every repository you can write to with <code>repo</code>, or only public ones with <code>public_repo</code></td><td data-label="Ends">On the date you set</td><td data-label="Pick it if">A fine-grained token won't work, such as for a repo where you're an outside collaborator</td></tr>
+          </tbody>
+        </table>
+        <div class="token-guide">
+          <div>
+            <h3>Make a fine-grained token for one repo</h3>
+            <p>When a token expires, syncing stops until you paste in a new one.</p>
+            <div class="actions">
+              <a class="btn" href="https://github.com/settings/personal-access-tokens/new?name=CodeSync&amp;contents=write">Create one on GitHub</a>
+            </div>
+            <p class="alt">Or <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=CodeSync">create a classic token</a>.</p>
+          </div>
+          <ol>
+            <li>Create the repository on GitHub first, if you don't have one yet.</li>
+            <li>Open the token page and choose an expiration date.</li>
+            <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick that repo.</li>
+            <li>Check that <b>Contents</b> is set to <b>Read and write</b>. The button here fills that in. Leave the other permissions alone.</li>
+            <li>Generate the token, paste it in the <b>Personal Access Token</b> tab in CodeSync, and click <b>Verify Token</b>.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="questions wrap" id="questions" aria-labelledby="questions-title">
+        <h2 id="questions-title">Fair questions</h2>
+        <div>
+          <details open>
+            <summary>Why does it need Developer mode?</summary>
+            <p>Chrome only allows extensions from outside its store when Developer mode is on. It's a Chrome setting that lets you load a folder. The <a href="https://github.com/realksm/codesync">full source code</a> is on GitHub if you want to check what you're loading.</p>
+          </details>
+          <details>
+            <summary>Where does my GitHub token go?</summary>
+            <p>It's stored in your browser and sent only to GitHub. CodeSync has no server, no analytics and no tracking. The <a href="privacy.html">privacy policy</a> lists every request it makes.</p>
+          </details>
+          <details>
+            <summary>Can it see my other repositories?</summary>
+            <p>Sign in with GitHub grants access to all repositories you can write to, because GitHub doesn't offer a narrower option for this kind of sign-in. CodeSync commits only to the ones you choose. To limit the access itself, <a href="#access">connect with a fine-grained token</a> for a single repository.</p>
+          </details>
+          <details>
+            <summary>How do I update?</summary>
+            <p>The popup tells you when there's a new version. Download the new zip, replace the files in your CodeSync folder, then click reload on <code>chrome://extensions</code>. Your settings and history stay. Coming from v3.0.1 or earlier? Follow the <a href="https://github.com/realksm/codesync#updating">one-time steps</a> first.</p>
+          </details>
+          <details>
+            <summary>What if I solve the same problem twice?</summary>
+            <p>A solution in another language is saved next to the first one. In the same language, the newer solution replaces the file, unless you turn on Keep Multiple Approaches to save it as <code>solution-2</code>.</p>
+          </details>
+          <details>
+            <summary>How do I remove it?</summary>
+            <p>Click <b>Remove</b> on <code>chrome://extensions</code>, then revoke CodeSync under Applications in your GitHub settings, or delete the token if you made one. Everything already committed stays in your repo.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="close wrap">
+        <h2>Your next Accepted could be your first commit.</h2>
+        <a class="btn btn-primary" href="https://github.com/realksm/codesync/releases/latest">Download for Chrome</a>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span>CodeSync is not affiliated with GitHub or the coding sites it supports.</span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/realksm/codesync">Source</a>
+        <a href="https://github.com/realksm/codesync/issues">Report a problem</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </footer>
+    <script src="demo.js" defer></script>
+  </body>
+</html>
