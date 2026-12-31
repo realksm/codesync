@@ -3,6 +3,10 @@
 skills-lock.json
 palette-preview.html
 
+# Local planning docs
+PLAN.md
+PROGRESS.md
+
 # Dependencies & logs
 node_modules/
 npm-debug.log*
