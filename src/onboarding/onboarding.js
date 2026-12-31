@@ -64,6 +64,8 @@ const els = {
 
   repoSearchRow: document.getElementById('repo-search-row'),
   repoAutoNote: document.getElementById('repo-auto-note'),
+  repoSelectedNote: document.getElementById('repo-selected-note'),
+  changeRepoBtn: document.getElementById('change-repo-btn'),
   refreshSingleRepoBtn: document.getElementById('refresh-single-repo-btn'),
   repoSearch: document.getElementById('repo-search'),
   refreshReposBtn: document.getElementById('refresh-repos-btn'),
@@ -166,6 +168,7 @@ const state = {
   avatarUrl: '',
   tokenPreview: '',
   repos: [],
+  repoPickerOpen: false,
   writeAccess: 'unchecked',
   selectedOwner: '',
   selectedRepo: '',
@@ -484,12 +487,30 @@ function updatePreview() {
   renderCommitPreview({ state, els });
 }
 
+function isSelectedRepo(repo) {
+  return (
+    repo.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
+    repo.name.toLowerCase() === state.selectedRepo.toLowerCase()
+  );
+}
+
+function openRepoPicker() {
+  state.repoPickerOpen = true;
+  els.repoSearch.value = '';
+  renderRepoList();
+  els.repoSearch.focus();
+}
+
 function renderRepoList() {
   syncRouteRepoSelect();
   const isSingleScopedRepo = state.repos.length === 1;
+  // Once a repository is chosen, show only that one until the user clicks Change.
+  const isCollapsed =
+    !isSingleScopedRepo && !state.repoPickerOpen && state.repos.some(isSelectedRepo);
   const hideCreateTab = state.writeAccess === 'sole' && isSingleScopedRepo;
   els.repoTabs?.classList.toggle('hidden', hideCreateTab);
-  els.repoSearchRow?.classList.toggle('hidden', isSingleScopedRepo);
+  els.repoSearchRow?.classList.toggle('hidden', isSingleScopedRepo || isCollapsed);
+  els.repoSelectedNote?.classList.toggle('hidden', !isCollapsed);
   els.repoAutoNote?.classList.toggle('hidden', !isSingleScopedRepo);
   els.repoAccessCallout?.classList.toggle('hidden', state.writeAccess !== 'none');
   if (els.repoSectionDesc) {
@@ -498,20 +519,17 @@ function renderRepoList() {
       : 'Select an existing repository or initialize a private one, then configure your folder structure.';
   }
 
-  const query = isSingleScopedRepo ? '' : els.repoSearch.value.trim().toLowerCase();
+  const query = isSingleScopedRepo || isCollapsed ? '' : els.repoSearch.value.trim().toLowerCase();
   const filtered = state.repos
+    .filter((r) => !isCollapsed || isSelectedRepo(r))
     .filter(
       (r) =>
         r.fullName.toLowerCase().includes(query) ||
         (r.description || '').toLowerCase().includes(query)
     )
     .sort((a, b) => {
-      const aSelected =
-        a.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
-        a.name.toLowerCase() === state.selectedRepo.toLowerCase();
-      const bSelected =
-        b.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
-        b.name.toLowerCase() === state.selectedRepo.toLowerCase();
+      const aSelected = isSelectedRepo(a);
+      const bSelected = isSelectedRepo(b);
       if (aSelected !== bSelected) return aSelected ? -1 : 1;
       return 0;
     });
@@ -532,9 +550,7 @@ function renderRepoList() {
 
   els.repoList.innerHTML = '';
   for (const repo of filtered) {
-    const isSelected =
-      repo.owner.toLowerCase() === state.selectedOwner.toLowerCase() &&
-      repo.name.toLowerCase() === state.selectedRepo.toLowerCase();
+    const isSelected = isSelectedRepo(repo);
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -568,6 +584,7 @@ function renderRepoList() {
       markDirty();
       setFieldError(els.repoSearch, els.repoError, '');
       selectRepository(repo);
+      if (!els.repoSelectedNote.classList.contains('hidden')) els.changeRepoBtn.focus();
     });
     els.repoList.appendChild(btn);
   }
@@ -576,6 +593,7 @@ function renderRepoList() {
 async function selectRepository(repo, { preserveBranch = false } = {}) {
   state.selectedOwner = repo.owner;
   state.selectedRepo = repo.name;
+  state.repoPickerOpen = false;
   if (!preserveBranch || !els.branchInput.value.trim()) {
     state.branch = repo.defaultBranch || 'main';
     els.branchInput.value = state.branch;
@@ -1841,6 +1859,7 @@ els.refreshReposBtn.addEventListener('click', () =>
         : 'Refreshing your repositories…',
   })
 );
+els.changeRepoBtn.addEventListener('click', openRepoPicker);
 els.refreshSingleRepoBtn?.addEventListener('click', () =>
   loadRepositories({
     preserveSavedBranch: Boolean(state.selectedRepo),
