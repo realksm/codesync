@@ -778,7 +778,12 @@
           <div class="save-bar" id="save-bar">
             <div class="save-bar-meta">
               <span class="dirty-dot hidden" id="dirty-dot" aria-hidden="true"></span>
+              <svg class="save-tick" viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M3 8.5l3.2 3.2L13 5" pathLength="1" />
+              </svg>
               <span class="hint mono-summary" id="selected-repo-summary" translate="no">No repository selected yet.</span>
+              <span class="save-bar-message" id="save-bar-message" aria-hidden="true"></span>
+              <span class="sr-only" id="save-bar-live" role="status"></span>
             </div>
             <button type="button" id="save-config-btn" class="btn btn-primary">Save Configuration</button>
           </div>

@@ -110,6 +110,8 @@ const els = {
 
   saveBar: document.getElementById('save-bar'),
   dirtyDot: document.getElementById('dirty-dot'),
+  saveBarMessage: document.getElementById('save-bar-message'),
+  saveBarLive: document.getElementById('save-bar-live'),
   selectedRepoSummary: document.getElementById('selected-repo-summary'),
   saveConfigBtn: document.getElementById('save-config-btn'),
   wizardNav: document.getElementById('wizard-nav'),
@@ -181,6 +183,9 @@ const state = {
   githubOAuthClientId: '',
   previewPlatform: 'LeetCode',
   isDirty: false,
+  editCount: 0,
+  /** Outcome of the last save, shown in the save bar: null or { type: 'saved' | 'error', message }. */
+  saveResult: null,
   backfillStatus: null,
 };
 
@@ -276,14 +281,43 @@ function clearAllFieldErrors() {
   setFieldError(els.newRepoName, els.newRepoError, '');
 }
 
+const SAVED_MESSAGE_MS = 4000;
+let saveResultTimer = null;
+
+/** Draws the save bar: the last save's outcome first, then unsaved changes, then the target repo. */
 function syncDirtyUI() {
-  els.saveBar?.classList.toggle('is-dirty', state.isDirty);
-  els.dirtyDot?.classList.toggle('hidden', !state.isDirty);
+  const result = state.saveResult;
+  const saving = els.saveConfigBtn.classList.contains('is-loading');
+  const showDirty = state.isDirty && !result && !saving;
+  const message = result ? result.message : showDirty ? 'Unsaved changes' : '';
+
+  els.saveBar?.classList.toggle('is-dirty', showDirty);
+  els.saveBar?.classList.toggle('is-saved', result?.type === 'saved');
+  els.saveBar?.classList.toggle('is-error', result?.type === 'error');
+  els.saveBar?.classList.toggle('has-message', Boolean(message));
+  els.dirtyDot?.classList.toggle('hidden', !showDirty);
+  if (els.saveBarMessage && els.saveBarMessage.textContent !== message) els.saveBarMessage.textContent = message;
+  if (els.saveBarLive) els.saveBarLive.textContent = result ? result.message : '';
+  if (!saving) {
+    els.saveConfigBtn.textContent =
+      result?.type === 'saved' ? 'Saved ✓' : result?.type === 'error' ? 'Try again' : 'Save Configuration';
+  }
+}
+
+/** Shows how a save went, next to the button. Success clears itself; an error stays until the next edit or save. */
+function setSaveResult(result) {
+  clearTimeout(saveResultTimer);
+  state.saveResult = result;
+  syncDirtyUI();
+  if (result?.type === 'saved') {
+    saveResultTimer = setTimeout(() => setSaveResult(null), SAVED_MESSAGE_MS);
+  }
 }
 
 function markDirty() {
   state.isDirty = true;
-  syncDirtyUI();
+  state.editCount += 1;
+  setSaveResult(null);
 }
 
 function syncBackfillAvailability() {
@@ -884,7 +918,9 @@ async function handleCreateRepo() {
 }
 
 async function handleSaveConfig() {
+  const isFirstSetup = !state.setupComplete;
   hideBanner();
+  setSaveResult(null);
   clearAllFieldErrors();
 
   const typedToken = els.tokenInput.value.trim();
@@ -900,7 +936,9 @@ async function handleSaveConfig() {
   }
 
   const branch = els.branchInput.value.trim() || 'main';
+  const hadFocus = document.activeElement === els.saveConfigBtn;
   setButtonLoading(els.saveConfigBtn, true, 'Saving…');
+  syncDirtyUI();
   if (!state.setupComplete && state.wizardStep === 3) {
     setButtonLoading(els.wizardNextBtn, true, 'Finishing…');
   }
@@ -910,6 +948,7 @@ async function handleSaveConfig() {
     if (!verifyRes.ok) {
       setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
       setButtonLoading(els.wizardNextBtn, false, 'Finish Setup');
+      syncDirtyUI();
       showTokenError(verifyRes.error || 'Invalid GitHub token. Check and retry.');
       return;
     }
@@ -919,6 +958,7 @@ async function handleSaveConfig() {
 
   const disabledPlatforms = getDisabledPlatformsList();
   const folderTemplate = els.folderTemplateInput ? els.folderTemplateInput.value.trim() : '';
+  const editCountAtSave = state.editCount;
 
   const res = await sendBg(MESSAGE_TYPES.SAVE_CONFIG, {
     ...(typedToken ? { token: typedToken } : {}),
@@ -948,19 +988,30 @@ async function handleSaveConfig() {
 
   setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
   setButtonLoading(els.wizardNextBtn, false, 'Finish Setup');
+  syncDirtyUI();
+  // Disabling the button while saving drops keyboard focus, so give it back.
+  if (hadFocus && document.activeElement === document.body) els.saveConfigBtn.focus({ preventScroll: true });
 
   if (!res.ok) {
-    showBanner('error', res.error || 'Failed to save settings. Please try again.');
+    const message = res.error || 'Failed to save settings. Please try again.';
+    if (isFirstSetup) {
+      // The save bar is hidden during setup, so report at the top and go there.
+      showBanner('error', message);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else {
+      setSaveResult({ type: 'error', message });
+    }
     return;
   }
 
+  const editedDuringSave = state.editCount !== editCountAtSave;
   state.setupComplete = true;
   state.hasSavedToken = Boolean(res.config.hasToken);
   state.pendingToken = '';
   state.editingToken = false;
   state.tokenType = res.config.tokenType || state.tokenType;
   state.tokenPreview = res.config.tokenPreview || '';
-  state.isDirty = false;
+  state.isDirty = editedDuringSave;
   els.tokenInput.value = '';
 
   syncDirtyUI();
@@ -975,11 +1026,16 @@ async function handleSaveConfig() {
       ? `all ${ACTIVE_PLATFORM_IDS.length} platforms`
       : `${enabledCount} of ${ACTIVE_PLATFORM_IDS.length} platforms`;
 
-  showBanner(
-    'success',
-    `Ready! Accepted solutions across ${platformSummary} will sync to ${state.selectedOwner}/${state.selectedRepo} (${branch}).`,
-    { showLeetCodeLink: true }
-  );
+  const target = `${state.selectedOwner}/${state.selectedRepo} (${branch})`;
+
+  if (isFirstSetup) {
+    showBanner('success', `Ready! Accepted solutions across ${platformSummary} will sync to ${target}.`, {
+      showLeetCodeLink: true,
+    });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  } else if (!editedDuringSave) {
+    setSaveResult({ type: 'saved', message: `Saved. Syncing ${platformSummary} to ${target}.` });
+  }
 }
 
 async function handleDisconnectConfirmed() {
@@ -1007,7 +1063,7 @@ async function handleDisconnectConfirmed() {
     state.selectedRepo = '';
     state.isDirty = false;
     els.tokenInput.value = '';
-    syncDirtyUI();
+    setSaveResult(null);
     updateAccountBar();
     updateConnectionBadge(false);
     renderRepoList();
@@ -1599,34 +1655,33 @@ function handleApplyPlatformRoute() {
   updatePreview();
 }
 
+function setRebuildStatus(message, isError = false) {
+  if (!els.rebuildReadmeStatus) return;
+  els.rebuildReadmeStatus.textContent = message;
+  els.rebuildReadmeStatus.classList.toggle('is-error', isError);
+}
+
 async function handleRebuildRootReadme() {
   if (!state.hasSavedToken || !state.selectedOwner || !state.selectedRepo) {
-    if (els.rebuildReadmeStatus) {
-      els.rebuildReadmeStatus.textContent = 'Save your repository settings before rebuilding README.md.';
-    }
+    setRebuildStatus('Save your repository settings before rebuilding README.md.', true);
     return;
   }
 
   setButtonLoading(els.rebuildReadmeBtn, true, 'Rebuilding…');
-  if (els.rebuildReadmeStatus) {
-    els.rebuildReadmeStatus.textContent = 'Rebuilding root README.md from your synced history…';
-  }
+  setRebuildStatus('Rebuilding root README.md from your synced history…');
 
   const res = await sendBg(MESSAGE_TYPES.REBUILD_ROOT_README);
   setButtonLoading(els.rebuildReadmeBtn, false, 'Rebuild Portfolio README');
   syncBackfillAvailability();
 
   if (!res.ok) {
-    if (els.rebuildReadmeStatus) {
-      els.rebuildReadmeStatus.textContent = res.error || 'Could not rebuild root README.md.';
-    }
+    setRebuildStatus(res.error || 'Could not rebuild root README.md.', true);
     return;
   }
 
-  if (els.rebuildReadmeStatus) {
-    els.rebuildReadmeStatus.textContent = `Rebuilt README.md with ${res.count} synced ${res.count === 1 ? 'problem' : 'problems'}.`;
-  }
-  showBanner('success', `Rebuilt root portfolio README.md in ${state.selectedOwner}/${state.selectedRepo}.`);
+  setRebuildStatus(
+    `Rebuilt README.md in ${state.selectedOwner}/${state.selectedRepo} with ${res.count} synced ${res.count === 1 ? 'problem' : 'problems'}.`
+  );
 }
 
 async function handleControlBackfill(action) {
@@ -1746,7 +1801,6 @@ async function handleImportSettingsFile(file) {
   setTransferFeedback({
     status: `Imported settings${reviewSuffix}. Your existing GitHub token and repo were preserved.`,
   });
-  showBanner('success', `Restored CodeSync settings${reviewSuffix} from backup JSON.`);
 }
 
 async function hydrateInitialState() {
@@ -1819,7 +1873,7 @@ async function hydrateInitialState() {
   if (els.prefRootReadme) els.prefRootReadme.checked = cfg.updateRootReadme !== false;
   els.prefStatsCommit.checked = cfg.includeStatsInCommit !== false;
 
-  syncDirtyUI();
+  setSaveResult(null);
   syncFolderPresetUI();
   syncPlatformToggleUI();
   syncRouteRepoSelect();
