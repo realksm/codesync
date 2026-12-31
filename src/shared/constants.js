@@ -11,7 +11,7 @@ export const STORAGE_KEYS = {
   BACKFILL_CHECKPOINT: 'codesync_backfill_checkpoint',
 };
 
-export const DEFAULT_GITHUB_OAUTH_CLIENT_ID = '';
+export const DEFAULT_GITHUB_OAUTH_CLIENT_ID = 'Ov23li9FjxJrV79zSOwq';
 
 export const DEFAULT_CONFIG = {
   token: '',

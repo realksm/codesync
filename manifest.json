@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CodeSync - Coding Platforms to GitHub",
   "short_name": "CodeSync",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360 to your GitHub repository.",
   "icons": {
     "16": "icons/icon16.png",

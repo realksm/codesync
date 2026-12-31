@@ -5,7 +5,7 @@
  * Keeps the GitHub Personal Access Token strictly isolated from web page content scripts.
  */
 
-import { MESSAGE_TYPES, STORAGE_KEYS } from '../shared/constants.js';
+import { DEFAULT_GITHUB_OAUTH_CLIENT_ID, MESSAGE_TYPES, STORAGE_KEYS } from '../shared/constants.js';
 import {
   clearHistory,
   computeStats,
@@ -586,7 +586,9 @@ async function handleMessage(message, sender) {
         return { ok: false, error: 'Unauthorized request origin.' };
       }
       const savedConfig = await getConfig();
-      const clientId = String(payload?.clientId || savedConfig.githubOAuthClientId || '').trim();
+      const clientId = String(
+        payload?.clientId || savedConfig.githubOAuthClientId || DEFAULT_GITHUB_OAUTH_CLIENT_ID
+      ).trim();
       if (!clientId) {
         return {
           ok: false,

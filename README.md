@@ -1,6 +1,6 @@
 # CodeSync
 
-[![Version](https://img.shields.io/badge/Version-3.0.0-111111?style=flat-square)](#highlights)
+[![Version](https://img.shields.io/badge/Version-3.0.1-111111?style=flat-square)](#highlights)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Platforms](https://img.shields.io/badge/Platforms-10%20Active-111111?style=flat-square)](#supported-platforms)
 [![Dependencies](https://img.shields.io/badge/Build%20Step-Zero%20Dependencies-111111?style=flat-square)](#installation)
@@ -95,10 +95,9 @@ No build step or `npm install` is required.
 3. Enable **Developer mode** in the top-right corner.
 4. Click **Load unpacked** and select the cloned `codesync` folder.
 5. The **CodeSync Setup** tab opens automatically:
-   - Create a GitHub Personal Access Token:
-     - **Classic PAT**: select the `repo` scope, or
-     - **Fine-grained PAT**: grant **Contents: Read and write** (and **Metadata: Read-only**) on your target repository.
-   - Paste the token and click **Verify Token**.
+   - Connect your GitHub account using either:
+     - **GitHub Device Flow** *(1-click)*: click **Sign in with GitHub**, copy the 8-character code, and approve on GitHub (no manual token creation or backend server required), or
+     - **Personal Access Token (PAT)**: paste a **Classic PAT** (`repo` scope) or **Fine-grained PAT** (**Contents: Read and write** + **Metadata: Read-only** on your target repository) and click **Verify Token**.
    - Select an existing repository or switch to **Create New Repo** to initialize one immediately.
    - Choose your branch (and optional base folder prefix) and click **Save Configuration**.
 6. Submit an accepted solution on any supported platform. CodeSync tracks the verdict and commits automatically.
@@ -107,7 +106,7 @@ No build step or `npm install` is required.
 
 ```text
 codesync/
-├── manifest.json                       # MV3 manifest (v3.0.0, 10 platforms, MAIN + ISOLATED world scripts)
+├── manifest.json                       # MV3 manifest (v3.0.1, 10 platforms, MAIN + ISOLATED world scripts)
 ├── PRIVACY.md                          # Chrome Web Store privacy policy & data-handling disclosures
 ├── icons/                              # Generated monochrome PNG toolbar icons (16, 32, 48, 128)
 ├── scripts/
@@ -151,7 +150,7 @@ codesync/
 
 1. Register the platform metadata in `src/platforms/platform-registry.js`.
 2. Add `src/platforms/<platform>/page-interceptor.js` (reusing `src/platforms/shared/editor-bridge.js`) and `src/platforms/<platform>/content-script.js` (reusing `src/platforms/shared/widget.js`).
-3. Add the platform's host permissions and content script entries to `manifest.json` and `PLATFORM_INJECTIONS` in `src/background/service-worker.js`.
+3. Add the platform's host permissions and content script entries to `manifest.json` and `PLATFORM_INJECTIONS` in `src/background/platform-injections.js`.
 
 ## Development, Testing & Packaging
 
@@ -161,7 +160,7 @@ Requires Node.js 20+ (uses the built-in `node:test` runner with zero external pa
 # Run all unit tests (zero external dependencies)
 npm test
 
-# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.0.zip
+# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.1.zip
 npm run package
 
 # Regenerate extension PNG icons

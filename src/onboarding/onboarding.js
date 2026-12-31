@@ -1,4 +1,4 @@
-import { MESSAGE_TYPES } from '../shared/constants.js';
+import { DEFAULT_GITHUB_OAUTH_CLIENT_ID, MESSAGE_TYPES } from '../shared/constants.js';
 import { applyTheme, initTheme } from '../shared/theme.js';
 import {
   ACTIVE_PLATFORM_IDS,
@@ -1364,7 +1364,8 @@ async function handleStartDeviceAuth() {
   hideBanner();
   setFieldError(els.deviceClientId, els.deviceAuthError, '');
 
-  const clientId = els.deviceClientId ? els.deviceClientId.value.trim() : '';
+  const customClientId = els.deviceClientId ? els.deviceClientId.value.trim() : '';
+  const clientId = customClientId || DEFAULT_GITHUB_OAUTH_CLIENT_ID;
   if (!clientId) {
     setFieldError(
       els.deviceClientId,
@@ -1758,10 +1759,15 @@ async function hydrateInitialState() {
   );
   state.platformRoutes =
     cfg.platformRoutes && typeof cfg.platformRoutes === 'object' ? { ...cfg.platformRoutes } : {};
-  state.githubOAuthClientId = typeof cfg.githubOAuthClientId === 'string' ? cfg.githubOAuthClientId : '';
+  const savedClientId =
+    typeof cfg.githubOAuthClientId === 'string' ? cfg.githubOAuthClientId.trim() : '';
+  state.githubOAuthClientId = savedClientId || DEFAULT_GITHUB_OAUTH_CLIENT_ID;
   state.isDirty = false;
 
-  if (els.deviceClientId) els.deviceClientId.value = state.githubOAuthClientId;
+  if (els.deviceClientId) {
+    els.deviceClientId.value =
+      savedClientId && savedClientId !== DEFAULT_GITHUB_OAUTH_CLIENT_ID ? savedClientId : '';
+  }
   els.branchInput.value = state.branch;
   els.basepathInput.value = cfg.basePath || '';
   if (els.folderTemplateInput) els.folderTemplateInput.value = state.folderTemplate;

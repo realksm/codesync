@@ -182,33 +182,15 @@
               </div>
 
               <div id="panel-auth-device" class="hidden" role="tabpanel" aria-labelledby="tab-auth-device">
-                <label class="label" for="device-client-id">
-                  <span>GitHub OAuth App Client ID</span>
-                </label>
-                <div class="input-row">
-                  <input
-                    id="device-client-id"
-                    name="githubOAuthClientId"
-                    class="input input-mono"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-describedby="device-auth-error"
-                    placeholder="Ov23li…"
-                  />
+                <div class="device-start-row">
+                  <p class="device-start-desc">
+                    Authorize <span translate="no">CodeSync</span> directly on GitHub with a one-time 8-character code. No manual token creation or backend server needed.
+                  </p>
                   <button type="button" id="start-device-auth-btn" class="btn btn-primary">
                     Sign in with GitHub
                   </button>
                 </div>
                 <div id="device-auth-error" class="field-error hidden" role="alert"></div>
-                <div class="token-links">
-                  <a
-                    href="https://github.com/settings/applications/new"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Create GitHub OAuth App (Enable Device Flow) ↗</a
-                  >
-                </div>
 
                 <div id="device-code-panel" class="device-code-panel hidden" aria-live="polite">
                   <div class="device-code-row">
@@ -237,6 +219,35 @@
                     Enter this code on GitHub to authorize CodeSync. Waiting for approval…
                   </div>
                 </div>
+
+                <details class="device-advanced">
+                  <summary class="device-advanced-summary">
+                    Use a custom GitHub OAuth App Client ID (optional)
+                  </summary>
+                  <div class="device-advanced-body">
+                    <label class="label" for="device-client-id">
+                      <span>Custom OAuth App Client ID</span>
+                    </label>
+                    <input
+                      id="device-client-id"
+                      name="githubOAuthClientId"
+                      class="input input-mono"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="device-auth-error"
+                      placeholder="Default built-in CodeSync OAuth App"
+                    />
+                    <div class="token-links">
+                      <a
+                        href="https://github.com/settings/applications/new"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Create GitHub OAuth App (Enable Device Flow) ↗</a
+                      >
+                    </div>
+                  </div>
+                </details>
               </div>
             </div>
           </section>
