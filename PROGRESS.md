@@ -6,9 +6,9 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 
 | Area | Status | Details |
 | --- | --- | --- |
-| **Current Release** | `v2.1.0` (Batch Backfill, Author Dates, Popup Search/Notes & Rebuild README) | https://github.com/realksm/codesync |
+| **Current Release** | `v2.1.1` (Zero-Burst Inline Tree Commits & Rate-Limit Recovery) | https://github.com/realksm/codesync |
 | **Active Platforms** | 10 / 10 active | LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, Code360 |
-| **Automated Tests** | 71 / 71 passing | `npm test` across 7 suites (zero external dependencies) |
+| **Automated Tests** | 74 / 74 passing | `npm test` across 7 suites (zero external dependencies) |
 | **Design & A11y Gate** | `100/100 (A+)` | Tastemaker mechanical score + Vercel Web Interface Guidelines compliant |
 | **Pending Item** | Brand Rename (Milestone 7) | Intentionally held pending user's choice of final brand name |
 
@@ -70,6 +70,11 @@ Live tracker of shipped releases, verification metrics, and v2.0 milestone statu
 - [x] **1-Click Rebuild Portfolio README**: Added `rebuildRootReadme()` (`REBUILD_ROOT_README`) and a **Rebuild Portfolio README** button in Step 03 to regenerate the root `README.md` table anytime while preserving custom prose outside managed markers.
 - [x] **Popup Search & Inline Approach Note Editor**: Added quick search across synced problems (`title`, `slug`, `language`, `difficulty`, `notes`) and an inline **Approach & Complexity** editor (with quick Big-O chips + `Ctrl+Enter`/`Esc` shortcuts) directly inside each popup history card.
 - [x] Expanded automated test suite to **71 / 71 passing**; maintained **`100/100 (A+)`** Tastemaker score and 11/11 validated SVG assets.
+
+### v2.1.1 — Zero-Burst Inline Tree Commits, Secondary Rate-Limit Detection & Retry-After Recovery (2026-12-31)
+- [x] **Eliminated `POST /git/blobs` Bursts**: Switched `commitFiles()` in `src/background/github-client.js` to send UTF-8 file `content` inline on `POST /git/trees`, reducing a 40-problem batch commit from 84 write requests (81 concurrent) down to 3 serial requests (`POST /git/trees` -> `POST /git/commits` -> `PATCH /git/refs`).
+- [x] **Accurate Secondary Rate-Limit Errors**: Fixed `403` / `429` handling to detect GitHub secondary/abuse rate limits and extract `Retry-After` / `x-ratelimit-reset` instead of misleadingly showing `"Permission denied"`.
+- [x] **Retry-After Recovery**: Updated `syncBatchSubmissions()` and `backfill-engine.js` `syncWithRetry()` to honor GitHub's `Retry-After` header with live wait status and abortable sleeps, plus serial 1.5s spacing between multi-chunk batch commits (**74 / 74** tests passing, **`100/100 A+`**).
 
 ---
 

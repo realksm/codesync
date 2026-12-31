@@ -283,7 +283,7 @@ function getBackfillManager() {
         if (signal?.aborted) {
           return { ok: false, error: 'Cancelled' };
         }
-        return syncBatchSubmissions(enriched, { storageArea, onProgress });
+        return syncBatchSubmissions(enriched, { storageArea, signal, onProgress });
       },
     });
   }

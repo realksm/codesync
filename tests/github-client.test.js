@@ -105,10 +105,13 @@ test('commitFiles performs single atomic commit via Git Data API when branch exi
     'https://github.com/alice/leetcode-solutions/blob/main/LeetCode/Easy/0001-two-sum/solution.py'
   );
 
-  // Tree creation should include both files atomically
+  // Tree creation should include both files inline with ZERO POST /git/blobs calls
+  assert.equal(blobCount, 0);
   const treeCall = calls.find((c) => c.url.endsWith('/git/trees'));
   assert.equal(treeCall.body.base_tree, 'base_tree_1');
   assert.equal(treeCall.body.tree.length, 2);
+  assert.equal(treeCall.body.tree[0].content, 'print(1)\n');
+  assert.equal(treeCall.body.tree[1].content, '# Two Sum\n');
 
   // Single commit created with head_sha_1 parent
   const commitCall = calls.find((c) => c.url.endsWith('/git/commits') && c.method === 'POST');
@@ -414,4 +417,28 @@ test('commitFiles forwards optional author timestamp to Git Data API commit payl
     email: 'alice@users.noreply.github.com',
     date: '2025-06-15T12:00:00.000Z',
   });
+});
+
+test('request classifies 403 secondary rate limits accurately with retryAfterSeconds instead of Permission denied', async () => {
+  const mockFetch = async () =>
+    jsonResponse(
+      { message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' },
+      403,
+      { 'x-ratelimit-remaining': '4950', 'retry-after': '45' }
+    );
+
+  const client = createGitHubClient('ghp_test', mockFetch);
+  await assert.rejects(
+    () => client.verifyToken(),
+    (err) => {
+      assert.ok(err instanceof GitHubApiError);
+      assert.equal(err.status, 403);
+      assert.equal(err.isRateLimit, true);
+      assert.equal(err.retryAfterSeconds, 45);
+      assert.equal(err.retryAfterMs, 45000);
+      assert.match(err.message, /secondary rate limit/i);
+      assert.doesNotMatch(err.message, /Permission denied/i);
+      return true;
+    }
+  );
 });

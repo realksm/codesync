@@ -163,6 +163,10 @@ export function isRateLimitError(resultOrError) {
     return false;
   }
 
+  if (resultOrError.isRateLimit === true) {
+    return true;
+  }
+
   const code = String(resultOrError.code || '').toUpperCase();
   const message = String(resultOrError.error || resultOrError.message || '');
   let status = Number(resultOrError.status ?? resultOrError.statusCode ?? 0);
@@ -444,9 +448,20 @@ export function createBackfillManager({
       const computedBackoff = baseBackoffMs * 2 ** attempt;
       const retryAfterMs =
         typeof lastResult.retryAfterMs === 'number' && lastResult.retryAfterMs > 0
-          ? lastResult.retryAfterMs
-          : 0;
+          ? Math.min(180_000, lastResult.retryAfterMs)
+          : typeof lastResult.retryAfterSeconds === 'number' && lastResult.retryAfterSeconds > 0
+            ? Math.min(180_000, lastResult.retryAfterSeconds * 1000)
+            : 0;
       const waitMs = Math.max(computedBackoff, retryAfterMs);
+
+      const prevProblem = state.currentProblem;
+      if (waitMs >= 1000) {
+        const waitSec = Math.ceil(waitMs / 1000);
+        state.currentProblem = prevProblem
+          ? `GitHub rate limit - waiting ${waitSec}s before retrying ${prevProblem}...`
+          : `GitHub rate limit - waiting ${waitSec}s...`;
+        notify();
+      }
 
       await cancellableSleep(waitMs, run);
       if (run.cancelled) {
@@ -455,6 +470,10 @@ export function createBackfillManager({
       await waitIfPaused(run);
       if (run.cancelled) {
         return { cancelled: true, result: lastResult };
+      }
+      if (prevProblem) {
+        state.currentProblem = prevProblem;
+        notify();
       }
     }
 

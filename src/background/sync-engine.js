@@ -332,8 +332,12 @@ export async function syncSubmission(
 
       return {
         ok: false,
+        status: err?.status ?? 0,
         code: err?.status ? `GITHUB_${err.status}` : 'SYNC_FAILED',
         error: errorMessage,
+        isRateLimit: Boolean(err?.isRateLimit),
+        retryAfterSeconds: err?.retryAfterSeconds ?? null,
+        retryAfterMs: err?.retryAfterMs ?? null,
         entry: failedEntry,
       };
     }
@@ -443,16 +447,48 @@ export async function updateSubmissionNote(
   }
 }
 
+function sleepWithAbort(ms, signal) {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener?.('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
+}
+
+function isBatchRateLimitError(err) {
+  if (!err || typeof err !== 'object') return false;
+  if (err.isRateLimit || err.status === 429) return true;
+  if (err.status === 403 && /rate\s*limit|secondary rate|abuse/i.test(String(err.message || ''))) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Commits an array of historical/backfilled submissions in one atomic GitHub commit
  * (chunked cleanly for very large imports), updating root README.md once per commit.
+ * Honors GitHub Retry-After headers on secondary rate limits.
  *
  * @param {Array<object>} rawSubmissions
  * @param {object} [deps]
  */
 export async function syncBatchSubmissions(
   rawSubmissions,
-  { storageArea = chrome.storage.local, clientFactory = createGitHubClient, onProgress = null, chunkSize = 40 } = {}
+  {
+    storageArea = chrome.storage.local,
+    clientFactory = createGitHubClient,
+    onProgress = null,
+    sleepFn = sleepWithAbort,
+    signal = null,
+    chunkSize = 40,
+  } = {}
 ) {
   const config = await getConfig(storageArea);
   if (!config.setupComplete || !config.token || !config.owner || !config.repo) {
@@ -605,19 +641,59 @@ export async function syncBatchSubmissions(
         : '';
     const message = `feat(${platformLabel}): backfill ${chunk.length} accepted ${chunk.length === 1 ? 'solution' : 'solutions'}${batchLabel}`;
 
-    if (typeof onProgress === 'function') {
-      onProgress({
-        currentProblem: `Committing batch of ${chunk.length} solutions${batchLabel}...`,
-      });
+    let result = null;
+    let commitError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal?.aborted) {
+        return { ok: false, cancelled: true, error: 'Cancelled', imported, skipped, commits };
+      }
+      if (typeof onProgress === 'function') {
+        onProgress({
+          currentProblem: `Committing batch of ${chunk.length} solutions${batchLabel}...`,
+        });
+      }
+      try {
+        result = await client.commitFiles({
+          owner: config.owner,
+          repo: config.repo,
+          branch,
+          files,
+          message,
+        });
+        commitError = null;
+        break;
+      } catch (err) {
+        commitError = err;
+        if (isBatchRateLimitError(err) && attempt < 2 && !signal?.aborted) {
+          const waitSec = Math.min(
+            180,
+            Math.max(5, Number(err.retryAfterSeconds) || 30 * (attempt + 1))
+          );
+          if (typeof onProgress === 'function') {
+            onProgress({
+              currentProblem: `GitHub rate limit - waiting ${waitSec}s before retrying batch${batchLabel}...`,
+            });
+          }
+          await sleepFn(waitSec * 1000, signal);
+          continue;
+        }
+        break;
+      }
     }
 
-    const result = await client.commitFiles({
-      owner: config.owner,
-      repo: config.repo,
-      branch,
-      files,
-      message,
-    });
+    if (commitError || !result) {
+      return {
+        ok: false,
+        status: commitError?.status ?? 0,
+        code: commitError?.status ? `GITHUB_${commitError.status}` : 'BATCH_COMMIT_FAILED',
+        isRateLimit: Boolean(commitError?.isRateLimit),
+        retryAfterSeconds: commitError?.retryAfterSeconds ?? null,
+        error: commitError?.message || 'Failed to commit backfill batch to GitHub.',
+        imported,
+        skipped,
+        commits,
+      };
+    }
 
     commits.push(result.commitSha);
 
@@ -639,6 +715,10 @@ export async function syncBatchSubmissions(
 
     if (typeof onProgress === 'function') {
       onProgress({ completed: imported, skipped });
+    }
+
+    if (start + safeChunkSize < eligible.length && !signal?.aborted) {
+      await sleepFn(1500, signal);
     }
   }
 

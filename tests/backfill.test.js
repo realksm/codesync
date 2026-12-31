@@ -660,3 +660,38 @@ test('getStatus reports positive etaMs while running after first item completes'
   assert.equal(finalStatus.etaMs, null);
   assert.ok(observedEtas.length > 0 && observedEtas.every((v) => v > 0));
 });
+
+test('syncWithRetry honors retryAfterSeconds on secondary rate limit errors', async () => {
+  const sleeps = [];
+  let attempts = 0;
+  const manager = createBackfillManager({
+    storageArea: createMemoryStorage(),
+    sleepFn: async (ms) => {
+      sleeps.push(ms);
+    },
+    syncFn: async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 403,
+          code: 'GITHUB_403',
+          isRateLimit: true,
+          retryAfterSeconds: 25,
+          error: 'GitHub secondary rate limit reached. Wait 25s and try again.',
+        };
+      }
+      return { ok: true, alreadySynced: false };
+    },
+  });
+
+  const finalStatus = await manager.start(
+    [makeSubmission({ submissionId: '901', problemSlug: 'r1', problemTitle: 'R1' })],
+    { delayMs: 0, baseBackoffMs: 1000 }
+  );
+
+  assert.equal(finalStatus.status, 'completed');
+  assert.equal(finalStatus.completed, 1);
+  assert.equal(attempts, 2);
+  assert.deepEqual(sleeps, [25000]);
+});

@@ -1,6 +1,6 @@
 {
   "name": "codesync-chrome-extension",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "type": "module",
   "description": "Chrome extension to automatically sync accepted LeetCode (and extensible coding platform) solutions to GitHub.",

@@ -757,3 +757,66 @@ test('rebuildRootReadme regenerates portfolio README from synced history while p
   assert.match(committedReadme, /<!-- CODESYNC:START -->/);
   assert.match(committedReadme, /Two Sum/);
 });
+
+test('syncBatchSubmissions retries on 403 secondary rate limit honoring retryAfterSeconds', async () => {
+  const storageArea = createMemoryStorage();
+  await saveConfig(
+    {
+      token: 'ghp_123',
+      owner: 'alice',
+      repo: 'dsa',
+      branch: 'main',
+      updateRootReadme: false,
+      setupComplete: true,
+    },
+    storageArea
+  );
+
+  const sleeps = [];
+  let attempts = 0;
+  const clientFactory = () => ({
+    async commitFiles() {
+      attempts += 1;
+      if (attempts === 1) {
+        const err = new Error('GitHub secondary rate limit reached. Wait 12s and try again.');
+        err.status = 403;
+        err.isRateLimit = true;
+        err.retryAfterSeconds = 12;
+        throw err;
+      }
+      return {
+        commitSha: 'recovered_batch_sha',
+        commitUrl: 'https://github.com/alice/dsa/commit/recovered_batch_sha',
+        solutionUrl: '',
+      };
+    },
+  });
+
+  const res = await syncBatchSubmissions(
+    [
+      {
+        platform: 'LeetCode',
+        submissionId: 'rl-1',
+        problemId: '1',
+        problemTitle: 'Two Sum',
+        problemSlug: 'two-sum',
+        difficulty: 'Easy',
+        language: 'python3',
+        code: 'pass',
+        status: 'Accepted',
+      },
+    ],
+    {
+      storageArea,
+      clientFactory,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+      },
+    }
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.imported, 1);
+  assert.equal(attempts, 2);
+  assert.deepEqual(sleeps, [12000]);
+});

@@ -120,11 +120,45 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       if (response.status === 401) {
         throw new GitHubApiError('Invalid or expired GitHub token. Please update your token in Settings.', 401, data);
       }
-      if (response.status === 403) {
+      if (response.status === 403 || response.status === 429) {
         const remaining = response.headers?.get?.('x-ratelimit-remaining');
-        if (remaining === '0') {
-          throw new GitHubApiError('GitHub API rate limit exceeded. Please try again shortly.', 403, data);
+        const retryAfterRaw = response.headers?.get?.('retry-after');
+        const resetRaw = response.headers?.get?.('x-ratelimit-reset');
+        const parsedRetryAfter = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : NaN;
+        const resetDeltaSec =
+          remaining === '0' && resetRaw
+            ? Math.max(1, Number.parseInt(resetRaw, 10) - Math.floor(Date.now() / 1000))
+            : NaN;
+        const retryAfterSeconds =
+          Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
+            ? parsedRetryAfter
+            : Number.isFinite(resetDeltaSec) && resetDeltaSec > 0
+              ? resetDeltaSec
+              : null;
+        const isSecondary = /secondary rate limit|abuse/i.test(apiMsg);
+        const isRateLimit =
+          response.status === 429 ||
+          remaining === '0' ||
+          Boolean(retryAfterSeconds) ||
+          isSecondary ||
+          /rate limit/i.test(apiMsg);
+
+        if (isRateLimit) {
+          const waitHint = retryAfterSeconds
+            ? ` Wait ${retryAfterSeconds}s and try again.`
+            : ' Please wait a minute and try again.';
+          const rateMsg = isSecondary
+            ? `GitHub secondary rate limit reached.${waitHint}`
+            : `GitHub API rate limit exceeded.${waitHint}`;
+          const rateErr = new GitHubApiError(rateMsg, response.status, data);
+          rateErr.isRateLimit = true;
+          if (retryAfterSeconds) {
+            rateErr.retryAfterSeconds = retryAfterSeconds;
+            rateErr.retryAfterMs = retryAfterSeconds * 1000;
+          }
+          throw rateErr;
         }
+
         throw new GitHubApiError(
           `Permission denied (${apiMsg}). Ensure your token has Contents read/write access (or classic "repo" scope).`,
           403,
@@ -432,24 +466,13 @@ export function createGitHubClient(token, fetchImpl = globalThis.fetch) {
       const commitRes = await request(`${repoPath}/git/commits/${headSha}`);
       const baseTreeSha = commitRes.data?.tree?.sha;
 
-      // 3. Create blobs for all files in parallel
-      const treeItems = await Promise.all(
-        files.map(async (file) => {
-          const blobRes = await request(`${repoPath}/git/blobs`, {
-            method: 'POST',
-            body: JSON.stringify({
-              content: file.content,
-              encoding: 'utf-8',
-            }),
-          });
-          return {
-            path: file.path,
-            mode: '100644',
-            type: 'blob',
-            sha: blobRes.data.sha,
-          };
-        })
-      );
+      // 3. Build tree entries with inline UTF-8 content (avoids concurrent POST /git/blobs bursts)
+      const treeItems = files.map((file) => ({
+        path: file.path,
+        mode: '100644',
+        type: 'blob',
+        content: file.content,
+      }));
 
       // 4. Create new tree layered onto base_tree
       const treeRes = await request(`${repoPath}/git/trees`, {
