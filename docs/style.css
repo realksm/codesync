@@ -271,7 +271,8 @@ details p { padding: 0 0 24px 20px; max-width: 40em; }
 .close .node::before, .motion .close .node::before { border-color: var(--text); background: var(--bg); }
 .close h2 { max-width: 14em; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding-block: 28px 40px; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.875rem; }
-footer nav { display: flex; gap: 24px; }
+footer nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+footer nav a { white-space: nowrap; }
 
 /* Privacy page */
 .doc { max-width: 860px; padding-block: 48px 96px; }
@@ -347,6 +348,8 @@ footer nav { display: flex; gap: 24px; }
 }
 @media (max-width: 359px) {
   .nav nav a[href*="github"] { display: none; }
+  .sites ul { gap: 0 10px; }
+  .sites li { gap: 0 8px; font-size: 0.8125rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
