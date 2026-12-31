@@ -90,6 +90,16 @@ export function buildPrivacyPage(markdown) {
     <title>CodeSync privacy policy</title>
     <meta name="description" content="What CodeSync stores, every request it makes, and how to remove your data." />
     <link rel="canonical" href="https://realksm.github.io/codesync/privacy.html" />
+    <meta property="og:title" content="CodeSync privacy policy" />
+    <meta property="og:description" content="What CodeSync stores, every request it makes, and how to remove your data." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://realksm.github.io/codesync/privacy.html" />
+    <meta property="og:site_name" content="CodeSync" />
+    <meta property="og:image" content="https://realksm.github.io/codesync/assets/img/og.png?v=2" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="CodeSync: every accepted solution, committed to GitHub. Lines from ten coding sites merge into one commit." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="assets/img/icon32.png" />
     <link rel="stylesheet" href="style.css" />
     <script src="theme.js"></script>

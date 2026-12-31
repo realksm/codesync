@@ -81,6 +81,13 @@ codesync/
 | **CSES** | `cses.fi/problemset/task/*`, `cses.fi/problemset/result/*` | Task Cache + Submit Capture + Result Page Watcher | Yes |
 | **Code360** | `naukri.com/code360/*`, `codingninjas.com/studio/*` | Network Submit/Poll Hook + DOM Verdict Fallback | Yes |
 
+## Share images
+
+Both images are drawn from `store-assets/social-preview.html`. After changing it, open it in Chrome with the DevTools device toolbar and capture a screenshot at each size:
+
+- 1280 × 640: `store-assets/social-preview.png`. Upload it on GitHub under **Settings → General → Social preview**.
+- 1200 × 630: `docs/assets/img/og.png`. Raise the `?v=` number in `docs/index.html` and `scripts/build-privacy-page.mjs` so sites fetch the new one, then run `npm run build:privacy`.
+
 ## Adding another platform
 
 1. Register the platform metadata in `src/platforms/platform-registry.js`.
