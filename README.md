@@ -137,4 +137,8 @@ Your GitHub token is stored in your browser and sent only to GitHub. CodeSync ha
 
 Something not working? [Report a problem](https://github.com/realksm/codesync/issues). To run CodeSync from source, see how it's built or add a site, read [DEVELOPMENT.md](DEVELOPMENT.md).
 
+## License
+
+CodeSync's code is available under the [MIT License](LICENSE). The bundled fonts and site logos belong to their owners and keep their own terms.
+
 CodeSync is not affiliated with GitHub or the coding sites it supports.
