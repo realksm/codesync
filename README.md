@@ -1,3 +1,5 @@
+<img src="docs/assets/img/icon128.png" width="80" height="80" alt="CodeSync icon" />
+
 # CodeSync
 
 **Every accepted solution, committed to GitHub.**
