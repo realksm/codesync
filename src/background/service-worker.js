@@ -604,24 +604,19 @@ async function handleMessage(message, sender) {
       if (!isExtensionPageSender(sender)) {
         return { ok: false, error: 'Unauthorized request origin.' };
       }
-      const pollRes = await deviceAuthManager.poll();
-      if (pollRes.status === 'authorized' && pollRes.accessToken) {
-        const client = createGitHubClient(pollRes.accessToken);
-        const user = await client.verifyToken();
-        const next = await saveConfig({
-          token: pollRes.accessToken,
-          tokenWriteAccess: '',
-          githubOAuthClientId: pollRes.clientId || (await getConfig()).githubOAuthClientId,
-          username: user.login,
-          avatarUrl: user.avatarUrl,
-        });
-        return {
-          ok: true,
-          status: 'authorized',
-          user,
-          config: toSafeExtensionConfig(next),
-        };
-      }
+      const { accessToken: _token, ...pollRes } = await deviceAuthManager.poll({
+        onAuthorized: async ({ accessToken, clientId }) => {
+          const user = await createGitHubClient(accessToken).verifyToken();
+          const next = await saveConfig({
+            token: accessToken,
+            tokenWriteAccess: '',
+            githubOAuthClientId: clientId,
+            username: user.login,
+            avatarUrl: user.avatarUrl,
+          });
+          return { user, config: toSafeExtensionConfig(next) };
+        },
+      });
       return { ok: true, ...pollRes };
     }
 
@@ -629,7 +624,7 @@ async function handleMessage(message, sender) {
       if (!isExtensionPageSender(sender)) {
         return { ok: false, error: 'Unauthorized request origin.' };
       }
-      return { ok: true, ...deviceAuthManager.cancel() };
+      return { ok: true, ...(await deviceAuthManager.cancel()) };
     }
 
     case MESSAGE_TYPES.SAVE_CONFIG: {

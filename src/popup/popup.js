@@ -8,6 +8,7 @@ import {
   REVIEW_INTERVAL_DAYS,
 } from '../shared/review-scheduler.js';
 import { initTheme } from '../shared/theme.js';
+import { LATEST_RELEASE_URL, getAvailableUpdate } from '../shared/update-check.js';
 
 initTheme(document.getElementById('theme-toggle-btn'));
 
@@ -38,6 +39,8 @@ const PLATFORM_SHORT_LABELS = {
 };
 
 const els = {
+  updateNotice: document.getElementById('update-notice'),
+  updateNoticeText: document.getElementById('update-notice-text'),
   openSettingsBtn: document.getElementById('open-settings-btn'),
   footerSettingsBtn: document.getElementById('footer-settings-btn'),
   unconfiguredView: document.getElementById('unconfigured-view'),
@@ -1084,4 +1087,16 @@ els.clearConfirmBtn.addEventListener('click', async () => {
   await loadState();
 });
 
+async function showUpdateNotice() {
+  const { version, update_url: storeUpdateUrl } = chrome.runtime.getManifest();
+  // Installs from an extension store update themselves.
+  if (storeUpdateUrl) return;
+  const latest = await getAvailableUpdate({ currentVersion: version });
+  if (!latest) return;
+  els.updateNoticeText.textContent = `CodeSync ${latest} is available`;
+  els.updateNotice.href = LATEST_RELEASE_URL;
+  els.updateNotice.classList.remove('hidden');
+}
+
 loadState();
+showUpdateNotice();

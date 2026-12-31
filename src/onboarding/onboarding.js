@@ -185,6 +185,7 @@ let disconnectTimer = null;
 let backfillPollTimer = null;
 let backfillPollInFlight = false;
 let devicePollTimer = null;
+let devicePollRun = 0;
 
 const PLATFORM_DISPLAY_NAMES = {
   leetcode: 'LeetCode',
@@ -1279,6 +1280,7 @@ async function handleStartBackfill() {
 
 /* GitHub OAuth Device Flow UI */
 function stopDeviceAuthPolling() {
+  devicePollRun += 1;
   if (devicePollTimer) {
     clearTimeout(devicePollTimer);
     devicePollTimer = null;
@@ -1302,10 +1304,13 @@ function switchAuthMode(mode, focusTab = false) {
 
 async function pollDeviceAuthOnceUI(intervalSec) {
   stopDeviceAuthPolling();
+  const run = devicePollRun;
   const delayMs = Math.max(5, Number(intervalSec) || 5) * 1000;
   devicePollTimer = window.setTimeout(async () => {
     devicePollTimer = null;
     const res = await sendBg(MESSAGE_TYPES.POLL_DEVICE_AUTH);
+    // Cancelled or restarted while this check was in flight (unless sign-in already completed).
+    if (run !== devicePollRun && res.status !== 'authorized') return;
     if (!res.ok) {
       els.deviceCodePanel?.classList.add('hidden');
       setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
@@ -1315,8 +1320,9 @@ async function pollDeviceAuthOnceUI(intervalSec) {
 
     if (res.status === 'pending' || res.status === 'slow_down') {
       if (els.deviceAuthStatus) {
-        els.deviceAuthStatus.textContent =
-          'Waiting for approval on GitHub… (complete sign-in in the GitHub tab)';
+        els.deviceAuthStatus.textContent = res.retrying
+          ? 'Could not reach GitHub. Retrying automatically…'
+          : 'Waiting for approval on GitHub… (complete sign-in in the GitHub tab)';
       }
       pollDeviceAuthOnceUI(res.interval || intervalSec);
       return;
@@ -1354,9 +1360,11 @@ async function pollDeviceAuthOnceUI(intervalSec) {
 
     els.deviceCodePanel?.classList.add('hidden');
     setButtonLoading(els.startDeviceAuthBtn, false, 'Sign in with GitHub');
-    if (res.error) {
-      setFieldError(els.deviceClientId, els.deviceAuthError, res.error);
-    }
+    setFieldError(
+      els.deviceClientId,
+      els.deviceAuthError,
+      res.error || 'GitHub sign-in was interrupted. Click Sign in with GitHub to try again.'
+    );
   }, delayMs);
 }
 

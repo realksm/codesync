@@ -3,6 +3,9 @@
 skills-lock.json
 palette-preview.html
 
+# Extension signing key (never commit)
+*.pem
+
 # Local planning docs
 PLAN.md
 PROGRESS.md

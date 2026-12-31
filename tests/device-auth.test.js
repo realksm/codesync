@@ -75,7 +75,7 @@ test('createDeviceAuthManager runs start -> pending -> slow_down -> authorized l
   assert.equal(p3.clientId, 'Ov23liDemo');
 
   // Session clears after authorization
-  assert.equal(manager.getStatus().status, 'idle');
+  assert.equal((await manager.getStatus()).status, 'idle');
 });
 
 test('pollDeviceFlowOnce classifies expired_token and access_denied cleanly and cancel resets session', async () => {
@@ -106,7 +106,141 @@ test('pollDeviceFlowOnce classifies expired_token and access_denied cleanly and 
       }),
   });
   await manager.start({ clientId: 'Ov23liDemo' });
-  const cancelled = manager.cancel();
+  const cancelled = await manager.cancel();
   assert.equal(cancelled.status, 'cancelled');
-  assert.equal(manager.getStatus().status, 'idle');
+  assert.equal((await manager.getStatus()).status, 'idle');
+});
+
+function createSessionStorage() {
+  const data = {};
+  return {
+    data,
+    async get(key) {
+      return key in data ? { [key]: structuredClone(data[key]) } : {};
+    },
+    async set(items) {
+      Object.assign(data, structuredClone(items));
+    },
+    async remove(key) {
+      delete data[key];
+    },
+  };
+}
+
+/** Serves the device code request, then each queued token reply in order. */
+function createDeviceFetch(replies) {
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/login/device/code')) {
+      return jsonResponse({ device_code: 'dc_9', user_code: 'ABCD-1234', expires_in: 900, interval: 5 });
+    }
+    fetchImpl.tokenRequests += 1;
+    const reply = replies.shift();
+    return typeof reply === 'function' ? reply() : reply;
+  };
+  fetchImpl.tokenRequests = 0;
+  return fetchImpl;
+}
+
+const TOKEN_REPLY = { access_token: 'gho_once', token_type: 'bearer', scope: 'repo' };
+
+test('device sign-in survives a service worker restart', async () => {
+  const storageArea = createSessionStorage();
+  const fetchImpl = createDeviceFetch([jsonResponse(TOKEN_REPLY)]);
+  await createDeviceAuthManager({ fetchImpl, storageArea }).start({ clientId: 'Ov23liDemo' });
+
+  const restarted = createDeviceAuthManager({ fetchImpl, storageArea });
+  assert.equal((await restarted.getStatus()).userCode, 'ABCD-1234');
+  const res = await restarted.poll();
+  assert.equal(res.status, 'authorized');
+  assert.equal(res.accessToken, 'gho_once');
+  assert.deepEqual(storageArea.data, {});
+});
+
+test('device sign-in keeps waiting through network errors and GitHub outages', async () => {
+  const manager = createDeviceAuthManager({
+    storageArea: createSessionStorage(),
+    fetchImpl: createDeviceFetch([
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+      jsonResponse(null, 502),
+      jsonResponse({ error: 'authorization_pending' }),
+      jsonResponse({ error: 'incorrect_client_credentials' }),
+    ]),
+  });
+  await manager.start({ clientId: 'Ov23liDemo' });
+
+  for (const retrying of [true, true, undefined]) {
+    const res = await manager.poll();
+    assert.equal(res.status, 'pending');
+    assert.equal(res.retrying, retrying);
+  }
+
+  assert.equal((await manager.poll()).status, 'error');
+  assert.equal((await manager.getStatus()).status, 'idle');
+});
+
+test('device sign-in keeps the one-time token when verifying it fails temporarily', async () => {
+  const storageArea = createSessionStorage();
+  const fetchImpl = createDeviceFetch([jsonResponse(TOKEN_REPLY)]);
+  const manager = createDeviceAuthManager({ fetchImpl, storageArea });
+  await manager.start({ clientId: 'Ov23liDemo' });
+
+  const offline = await manager.poll({
+    onAuthorized: async () => {
+      throw Object.assign(new Error('offline'), { status: 0 });
+    },
+  });
+  assert.equal(offline.status, 'pending');
+  assert.equal(offline.retrying, true);
+  assert.equal(offline.accessToken, undefined);
+
+  const done = await createDeviceAuthManager({ fetchImpl, storageArea }).poll({
+    onAuthorized: async ({ accessToken }) => ({ user: { login: accessToken } }),
+  });
+  assert.equal(done.status, 'authorized');
+  assert.equal(done.user.login, 'gho_once');
+  assert.equal(fetchImpl.tokenRequests, 1);
+  assert.deepEqual(storageArea.data, {});
+});
+
+test('device sign-in stops when GitHub rejects the issued token', async () => {
+  const storageArea = createSessionStorage();
+  const manager = createDeviceAuthManager({
+    storageArea,
+    fetchImpl: createDeviceFetch([jsonResponse(TOKEN_REPLY)]),
+  });
+  await manager.start({ clientId: 'Ov23liDemo' });
+  const res = await manager.poll({
+    onAuthorized: async () => {
+      throw Object.assign(new Error('Invalid token'), { status: 401 });
+    },
+  });
+  assert.equal(res.status, 'error');
+  assert.equal(res.error, 'Invalid token');
+  assert.deepEqual(storageArea.data, {});
+});
+
+test('cancelling device sign-in discards an approval that is still in flight', async () => {
+  const storageArea = createSessionStorage();
+  let manager;
+  manager = createDeviceAuthManager({
+    storageArea,
+    fetchImpl: createDeviceFetch([
+      async () => {
+        await manager.cancel();
+        return jsonResponse(TOKEN_REPLY);
+      },
+    ]),
+  });
+  await manager.start({ clientId: 'Ov23liDemo' });
+  let saved = false;
+  const res = await manager.poll({
+    onAuthorized: async () => {
+      saved = true;
+    },
+  });
+  assert.equal(res.status, 'idle');
+  assert.equal(saved, false);
+  assert.deepEqual(storageArea.data, {});
 });

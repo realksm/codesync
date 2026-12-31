@@ -1,6 +1,6 @@
 # CodeSync
 
-[![Version](https://img.shields.io/badge/Version-3.0.1-111111?style=flat-square)](#highlights)
+[![Version](https://img.shields.io/badge/Version-3.0.2-111111?style=flat-square)](#highlights)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111111?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Platforms](https://img.shields.io/badge/Platforms-10%20Active-111111?style=flat-square)](#supported-platforms)
 [![Dependencies](https://img.shields.io/badge/Build%20Step-Zero%20Dependencies-111111?style=flat-square)](#installation)
@@ -87,13 +87,10 @@ feat(LeetCode): 0001. Two Sum [Easy] (Python3) - Runtime: 3 ms (92.4%), Memory: 
 
 No build step or `npm install` is required.
 
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/realksm/codesync.git
-   ```
+1. Download `codesync-v<version>.zip` from the [latest release](https://github.com/realksm/codesync/releases/latest) and unzip it into a folder you will keep, such as `Documents/codesync`. Chrome runs the extension from that folder, so don't delete it. (Developers can `git clone https://github.com/realksm/codesync.git` instead.)
 2. Open Chrome and go to `chrome://extensions/`.
 3. Enable **Developer mode** in the top-right corner.
-4. Click **Load unpacked** and select the cloned `codesync` folder.
+4. Click **Load unpacked** and select that folder (the one containing `manifest.json`).
 5. The **CodeSync Setup** tab opens automatically:
    - Connect your GitHub account using either:
      - **GitHub Device Flow** *(1-click)*: click **Sign in with GitHub**, copy the 8-character code, and approve on GitHub (no manual token creation or backend server required), or
@@ -102,11 +99,21 @@ No build step or `npm install` is required.
    - Choose your branch (and optional base folder prefix) and click **Save Configuration**.
 6. Submit an accepted solution on any supported platform. CodeSync tracks the verdict and commits automatically.
 
+### Updating
+
+Chrome does not auto-update extensions installed this way, so the CodeSync popup tells you when a new version is available.
+
+1. Download the new zip from the [latest release](https://github.com/realksm/codesync/releases/latest).
+2. Replace the contents of your existing CodeSync folder with the new files.
+3. Go to `chrome://extensions/` and click the reload icon on CodeSync. Your settings and history are kept.
+
+> **Updating from v3.0.1 or earlier (one time only):** v3.0.2 gives CodeSync a permanent extension ID, so Chrome treats it as a new extension. In the old version's Settings, click **Export Settings JSON**, then remove the old version from `chrome://extensions/`. Load v3.0.2 using the installation steps above, connect GitHub, choose your repository, and click **Import Settings JSON**. **Sync** in the popup restores your solved history from your GitHub README.
+
 ## Architecture
 
 ```text
 codesync/
-├── manifest.json                       # MV3 manifest (v3.0.1, 10 platforms, MAIN + ISOLATED world scripts)
+├── manifest.json                       # MV3 manifest (v3.0.2, 10 platforms, MAIN + ISOLATED world scripts)
 ├── PRIVACY.md                          # Chrome Web Store privacy policy & data-handling disclosures
 ├── icons/                              # Generated monochrome PNG toolbar icons (16, 32, 48, 128)
 ├── scripts/
@@ -160,7 +167,7 @@ Requires Node.js 20+ (uses the built-in `node:test` runner with zero external pa
 # Run all unit tests (zero external dependencies)
 npm test
 
-# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.1.zip
+# Build a clean Chrome Web Store release archive in dist/codesync-v3.0.2.zip
 npm run package
 
 # Regenerate extension PNG icons

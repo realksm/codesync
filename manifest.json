@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "CodeSync - Coding Platforms to GitHub",
   "short_name": "CodeSync",
-  "version": "3.0.1",
+  "version": "3.0.2",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAugHe3OhJjSx0jpNRi//I40WiamJiDFwR+rhhdytIdlSNqYKMpkdvjo+7rVWMMcNjhDZhS4XMai3aVJkomqEEtK2wyxo1DEryuQFqf+S1+to5yEdyyKnItfMsxlyfxk8eXDORzCeOtcgR9OB1fSBNN+0wMXnabJO3Fs2mOAhJetY89XTuAZaEYohhcp4GxpFljTNAlQvU0u75+MLgDc27+tSeYSE7MjvlVK6g8dxTLgB81DDA9jk0iqMjDvSdmatGttDA4mwZyYPlrvDhTOMQ8DviBnvOcM05d70o3mzPydgC/Yt4GR7Vk1lMMS4hdtHmbzcoxnZFtBy/BEc/jI3F+QIDAQAB",
   "description": "Automatically sync accepted solutions from LeetCode, GeeksforGeeks, Codeforces, HackerRank, CodeChef, NeetCode, TakeUForward, AtCoder, CSES, and Code360 to your GitHub repository.",
   "icons": {
     "16": "icons/icon16.png",

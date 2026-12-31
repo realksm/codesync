@@ -6,6 +6,7 @@
 
 const GITHUB_DEVICE_CODE_URL = 'https://github.com/login/device/code';
 const GITHUB_ACCESS_TOKEN_URL = 'https://github.com/login/oauth/access_token';
+const DEVICE_SESSION_KEY = 'codesync_device_auth_session';
 
 export class GitHubDeviceAuthError extends Error {
   constructor(message, code = 'DEVICE_AUTH_ERROR') {
@@ -122,6 +123,7 @@ export async function pollDeviceFlowOnce({
     return {
       status: 'error',
       code: 'NETWORK_ERROR',
+      transient: true,
       error: `Network error checking GitHub approval: ${err?.message || 'Check your connection.'}`,
     };
   }
@@ -168,6 +170,7 @@ export async function pollDeviceFlowOnce({
   return {
     status: 'error',
     code: errCode || `HTTP_${res.status}`,
+    transient: !errCode && isTransientStatus(res.status),
     error:
       data?.error_description ||
       data?.message ||
@@ -175,92 +178,146 @@ export async function pollDeviceFlowOnce({
   };
 }
 
+/** True when a failed GitHub call is worth repeating (offline, rate-limited, or a GitHub outage). */
+function isTransientStatus(status) {
+  return status === 0 || status === 429 || status >= 500;
+}
+
 /**
- * Stateful Device Flow session manager for the MV3 service worker.
+ * Device Flow session manager for the MV3 service worker.
  * Polling is driven by the Onboarding UI so no orphaned loops ever run.
  *
- * @param {{ fetchImpl?: typeof fetch }} [deps]
+ * The session lives in `chrome.storage.session` (in-memory, extension-only, cleared when the
+ * browser closes) so sign-in survives Chrome stopping the idle service worker.
+ *
+ * @param {{ fetchImpl?: typeof fetch, storageArea?: chrome.storage.StorageArea | null }} [deps]
  */
-export function createDeviceAuthManager({ fetchImpl = globalThis.fetch } = {}) {
-  let session = null;
+export function createDeviceAuthManager({
+  fetchImpl = globalThis.fetch,
+  storageArea = globalThis.chrome?.storage?.session || null,
+} = {}) {
+  // Only used when chrome.storage.session is unavailable.
+  let memorySession = null;
 
-  function getPublicSession() {
+  async function readSession() {
+    if (!storageArea) return memorySession;
+    const stored = await storageArea.get(DEVICE_SESSION_KEY);
+    return stored?.[DEVICE_SESSION_KEY] || null;
+  }
+
+  async function writeSession(session) {
+    if (!storageArea) {
+      memorySession = session;
+    } else if (session) {
+      await storageArea.set({ [DEVICE_SESSION_KEY]: session });
+    } else {
+      await storageArea.remove(DEVICE_SESSION_KEY);
+    }
+  }
+
+  /** False once the user cancelled or restarted sign-in while a request was in flight. */
+  async function isCurrent(session) {
+    return (await readSession())?.deviceCode === session.deviceCode;
+  }
+
+  function toPublicSession(session) {
     if (!session) return { status: 'idle' };
     return {
-      status: session.status,
+      status: 'pending',
       userCode: session.userCode,
       verificationUri: session.verificationUri,
       expiresAt: session.expiresAt,
       interval: session.interval,
-      error: session.error || '',
+      error: '',
     };
+  }
+
+  async function getStatus() {
+    return toPublicSession(await readSession());
   }
 
   async function start({ clientId, scope = 'repo' } = {}) {
-    const started = await startDeviceFlow({ clientId, scope, fetchImpl });
-    session = {
-      ...started,
-      status: 'pending',
-      error: '',
-    };
-    return getPublicSession();
+    const session = await startDeviceFlow({ clientId, scope, fetchImpl });
+    await writeSession(session);
+    return toPublicSession(session);
   }
 
-  async function poll() {
-    if (!session || session.status !== 'pending') {
-      return getPublicSession();
-    }
+  /**
+   * Checks GitHub once. Temporary failures keep the session pending with `retrying: true`.
+   *
+   * GitHub issues the token only once, so it is kept in the session until `onAuthorized`
+   * (verify + save) succeeds; a temporary failure there is retried on the next poll.
+   *
+   * @param {{ onAuthorized?: (auth: { accessToken: string, scope: string, clientId: string }) => Promise<object | void> }} [options]
+   */
+  async function poll({ onAuthorized } = {}) {
+    const session = await readSession();
+    if (!session) return { status: 'idle' };
 
     if (Date.now() >= session.expiresAt) {
-      session.status = 'expired';
-      session.error = 'The GitHub login code expired. Click Sign in with GitHub to start again.';
-      return getPublicSession();
-    }
-
-    const res = await pollDeviceFlowOnce({
-      clientId: session.clientId,
-      deviceCode: session.deviceCode,
-      fetchImpl,
-    });
-
-    if (res.status === 'pending') {
-      return getPublicSession();
-    }
-
-    if (res.status === 'slow_down') {
-      session.interval = Math.max(session.interval + 5, Number(res.interval) || session.interval + 5);
-      return getPublicSession();
-    }
-
-    if (res.status === 'authorized') {
-      const clientId = session.clientId;
-      session = null;
+      await writeSession(null);
       return {
-        status: 'authorized',
-        accessToken: res.accessToken,
-        scope: res.scope,
-        clientId,
+        ...toPublicSession(session),
+        status: 'expired',
+        error: 'The GitHub login code expired. Click Sign in with GitHub to start again.',
       };
     }
 
-    session.status = res.status;
-    session.error = res.error || '';
-    const snapshot = getPublicSession();
-    if (res.status === 'expired' || res.status === 'denied' || res.status === 'error') {
-      session = null;
+    if (!session.accessToken) {
+      const res = await pollDeviceFlowOnce({
+        clientId: session.clientId,
+        deviceCode: session.deviceCode,
+        fetchImpl,
+      });
+      if (!(await isCurrent(session))) return getStatus();
+
+      if (res.status === 'pending') return toPublicSession(session);
+
+      if (res.status === 'slow_down') {
+        session.interval = Math.max(session.interval + 5, Number(res.interval) || 0);
+        await writeSession(session);
+        return toPublicSession(session);
+      }
+
+      if (res.status !== 'authorized') {
+        if (res.transient) return { ...toPublicSession(session), retrying: true };
+        await writeSession(null);
+        return { ...toPublicSession(session), status: res.status, error: res.error || '' };
+      }
+
+      session.accessToken = res.accessToken;
+      session.grantedScope = res.scope;
+      await writeSession(session);
     }
-    return snapshot;
+
+    const auth = {
+      accessToken: session.accessToken,
+      scope: session.grantedScope,
+      clientId: session.clientId,
+    };
+    let extra;
+    try {
+      extra = await onAuthorized?.(auth);
+    } catch (err) {
+      if (!(await isCurrent(session))) return getStatus();
+      if (err?.isRateLimit || isTransientStatus(err?.status)) {
+        return { ...toPublicSession(session), retrying: true };
+      }
+      await writeSession(null);
+      return {
+        ...toPublicSession(session),
+        status: 'error',
+        error: err?.message || 'Could not finish GitHub sign-in.',
+      };
+    }
+    if (await isCurrent(session)) await writeSession(null);
+    return { status: 'authorized', ...auth, ...extra };
   }
 
-  function cancel() {
-    session = null;
+  async function cancel() {
+    await writeSession(null);
     return { status: 'cancelled' };
   }
 
-  return {
-    start,
-    poll,
-    cancel,
-    getStatus: getPublicSession,
-  };
+  return { start, poll, cancel, getStatus };
 }
