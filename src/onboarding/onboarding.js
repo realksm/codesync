@@ -252,8 +252,26 @@ function setFieldError(inputEl, errorEl, message) {
   }
 }
 
+/** Shows a token problem on the token tab, which may not be the open one. */
+function showTokenError(message) {
+  switchAuthMode('pat');
+  setFieldError(els.tokenInput, els.tokenError, message);
+  els.tokenInput.focus();
+}
+
+/** Asks the user to connect GitHub, using whichever sign-in tab is open. */
+function showConnectFirstError(message) {
+  if (!els.panelAuthDevice || els.panelAuthDevice.classList.contains('hidden')) {
+    showTokenError(message);
+    return;
+  }
+  setFieldError(null, els.deviceAuthError, message);
+  els.startDeviceAuthBtn?.focus();
+}
+
 function clearAllFieldErrors() {
   setFieldError(els.tokenInput, els.tokenError, '');
+  setFieldError(els.deviceClientId, els.deviceAuthError, '');
   setFieldError(els.repoSearch, els.repoError, '');
   setFieldError(els.newRepoName, els.newRepoError, '');
 }
@@ -403,7 +421,7 @@ function updateAccountBar() {
     const showInput = !state.hasSavedToken || state.editingToken;
     els.tokenInputGroup?.classList.toggle('hidden', !showInput);
     if (els.changeTokenBtn) {
-      els.changeTokenBtn.textContent = showInput ? 'Hide Input' : 'Change Token';
+      els.changeTokenBtn.textContent = showInput ? 'Hide' : 'Change Sign-in';
       els.changeTokenBtn.classList.toggle('hidden', !state.hasSavedToken);
     }
   } else {
@@ -832,8 +850,7 @@ async function handleCreateRepo() {
     return;
   }
   if (!state.pendingToken && !state.hasSavedToken) {
-    setFieldError(els.tokenInput, els.tokenError, 'Verify your GitHub token in Step 1 before creating a repository.');
-    els.tokenInput.focus();
+    showConnectFirstError('Connect GitHub in Step 1 before creating a repository.');
     return;
   }
 
@@ -872,8 +889,7 @@ async function handleSaveConfig() {
 
   const typedToken = els.tokenInput.value.trim();
   if (!typedToken && !state.hasSavedToken) {
-    setFieldError(els.tokenInput, els.tokenError, 'Connect and verify your GitHub Personal Access Token first.');
-    els.tokenInput.focus();
+    showConnectFirstError('Connect your GitHub account first.');
     return;
   }
   if (!state.selectedOwner || !state.selectedRepo) {
@@ -894,8 +910,7 @@ async function handleSaveConfig() {
     if (!verifyRes.ok) {
       setButtonLoading(els.saveConfigBtn, false, 'Save Configuration');
       setButtonLoading(els.wizardNextBtn, false, 'Finish Setup');
-      setFieldError(els.tokenInput, els.tokenError, verifyRes.error || 'Invalid GitHub token. Check and retry.');
-      els.tokenInput.focus();
+      showTokenError(verifyRes.error || 'Invalid GitHub token. Check and retry.');
       return;
     }
     state.username = verifyRes.user.login;
@@ -1366,7 +1381,7 @@ async function pollDeviceAuthOnceUI(intervalSec) {
       }
       showBanner(
         'success',
-        `Signed in as @${res.user.login} via GitHub OAuth Device Flow. ${
+        `Signed in as @${res.user.login} with GitHub. ${
           loadResult?.autoSelectedRepo
             ? `Auto-selected ${loadResult.autoSelectedRepo.fullName}.`
             : 'Choose or create your repository below.'
@@ -1844,7 +1859,10 @@ els.changeTokenBtn?.addEventListener('click', () => {
   state.editingToken = !state.editingToken;
   updateAccountBar();
   if (state.editingToken) {
-    els.tokenInput.focus();
+    // Open the method already in use, so an expired token can be replaced right away.
+    const usesToken = state.tokenType === 'fine-grained' || state.tokenType === 'classic';
+    switchAuthMode(usesToken ? 'pat' : 'device');
+    (usesToken ? els.tokenInput : els.startDeviceAuthBtn)?.focus();
   }
 });
 

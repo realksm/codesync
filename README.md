@@ -57,7 +57,7 @@ You decide how much access CodeSync gets. It commits your solutions the same way
 | **Fine-grained token** | Only the repositories you select | You want the tightest control |
 | **Classic token** | Every repository you can write to with `repo`, or only public ones with `public_repo` | A fine-grained token won't work, such as for a repo where you're an outside collaborator |
 
-**To sign in,** open the **GitHub Device Flow** tab, click **Sign in with GitHub**, and enter the 8-character code on GitHub.
+**To sign in,** click **Sign in with GitHub** and enter the 8-character code on GitHub.
 
 <details>
 <summary><b>To use a fine-grained token for one repo</b></summary>
@@ -66,7 +66,7 @@ You decide how much access CodeSync gets. It commits your solutions the same way
 2. Open [GitHub's token page](https://github.com/settings/personal-access-tokens/new?name=CodeSync&contents=write) and choose an expiration date.
 3. Under **Repository access**, choose **Only select repositories** and pick that repo.
 4. Check that **Contents** is set to **Read and write**. The link above fills this in.
-5. Generate the token, paste it in the **Personal Access Token** tab in CodeSync, and click **Verify Token**.
+5. Generate the token, paste it in the **Use your own token** tab in CodeSync, and click **Verify Token**.
 
 When the token expires, syncing stops until you paste in a new one.
 

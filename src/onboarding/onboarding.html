@@ -100,7 +100,7 @@
                 </div>
               </div>
               <div id="disconnect-controls" class="confirm-inline">
-                <button type="button" id="change-token-btn" class="btn btn-sm btn-secondary">Change Token</button>
+                <button type="button" id="change-token-btn" class="btn btn-sm btn-secondary">Change Sign-in</button>
                 <button type="button" id="disconnect-btn" class="btn btn-sm btn-danger-ghost">Disconnect</button>
                 <button type="button" id="disconnect-confirm-btn" class="btn btn-sm btn-danger hidden">
                   Confirm Disconnect?
@@ -116,75 +116,31 @@
                 <button
                   type="button"
                   class="tab-btn active"
-                  id="tab-auth-pat"
+                  id="tab-auth-device"
                   role="tab"
                   aria-selected="true"
-                  aria-controls="panel-auth-pat"
+                  aria-controls="panel-auth-device"
                 >
-                  Personal Access Token
+                  Sign in with GitHub
                 </button>
                 <button
                   type="button"
                   class="tab-btn"
-                  id="tab-auth-device"
+                  id="tab-auth-pat"
                   role="tab"
                   aria-selected="false"
-                  aria-controls="panel-auth-device"
+                  aria-controls="panel-auth-pat"
                   tabindex="-1"
                 >
-                  GitHub Device Flow
+                  Use your own token
                 </button>
               </div>
 
-              <div id="panel-auth-pat" role="tabpanel" aria-labelledby="tab-auth-pat">
-                <label class="label" for="token-input">
-                  <span>GitHub Personal Access Token (PAT)</span>
-                </label>
-                <div class="input-row">
-                  <div class="input-wrap">
-                    <input
-                      id="token-input"
-                      name="githubToken"
-                      class="input input-mono"
-                      type="password"
-                      autocomplete="off"
-                      spellcheck="false"
-                      aria-describedby="token-error"
-                      placeholder="github_pat_… or ghp_…"
-                    />
-                    <button
-                      type="button"
-                      id="toggle-token-btn"
-                      class="reveal-btn"
-                      aria-pressed="false"
-                      aria-label="Show token"
-                    >
-                      Show
-                    </button>
-                  </div>
-                  <button type="button" id="verify-token-btn" class="btn btn-primary">Verify Token</button>
-                </div>
-                <div id="token-error" class="field-error hidden" role="alert"></div>
-                <div class="token-links">
-                  <a
-                    href="https://github.com/settings/tokens/new?scopes=repo&description=CodeSync%20Chrome%20Extension"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Create Classic PAT (<code translate="no">repo</code>) ↗</a
-                  >
-                  <a
-                    href="https://github.com/settings/personal-access-tokens/new"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Create Fine-grained PAT (<code translate="no">Contents: Read &amp; Write</code>) ↗</a
-                  >
-                </div>
-              </div>
-
-              <div id="panel-auth-device" class="hidden" role="tabpanel" aria-labelledby="tab-auth-device">
+              <div id="panel-auth-device" role="tabpanel" aria-labelledby="tab-auth-device">
                 <div class="device-start-row">
                   <p class="device-start-desc">
-                    Authorize <span translate="no">CodeSync</span> directly on GitHub with a one-time 8-character code. No manual token creation or backend server needed.
+                    The quickest way in: enter an 8-character code on GitHub and you're done. This reaches every
+                    repository you can write to. To limit it to one repo, use your own token instead.
                   </p>
                   <button type="button" id="start-device-auth-btn" class="btn btn-primary">
                     Sign in with GitHub
@@ -248,6 +204,59 @@
                     </div>
                   </div>
                 </details>
+              </div>
+
+              <div id="panel-auth-pat" class="hidden" role="tabpanel" aria-labelledby="tab-auth-pat">
+                <label class="label" for="token-input">
+                  <span>GitHub Personal Access Token (PAT)</span>
+                </label>
+                <div class="input-row">
+                  <div class="input-wrap">
+                    <input
+                      id="token-input"
+                      name="githubToken"
+                      class="input input-mono"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="token-error"
+                      placeholder="github_pat_… or ghp_…"
+                    />
+                    <button
+                      type="button"
+                      id="toggle-token-btn"
+                      class="reveal-btn"
+                      aria-pressed="false"
+                      aria-label="Show token"
+                    >
+                      Show
+                    </button>
+                  </div>
+                  <button type="button" id="verify-token-btn" class="btn btn-primary">Verify Token</button>
+                </div>
+                <div id="token-error" class="field-error hidden" role="alert"></div>
+                <ul class="token-types">
+                  <li>
+                    <strong>Fine-grained</strong> reaches only the repositories you select. Set
+                    <span translate="no">Contents</span> to <span translate="no">Read and write</span>.
+                    <a
+                      href="https://github.com/settings/personal-access-tokens/new?name=CodeSync&amp;contents=write"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Create fine-grained token ↗</a
+                    >
+                  </li>
+                  <li>
+                    <strong>Classic</strong> reaches every repository you can write to. Use it if a fine-grained token
+                    won't work for your repo.
+                    <a
+                      href="https://github.com/settings/tokens/new?scopes=repo&amp;description=CodeSync%20Chrome%20Extension"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Create classic token ↗</a
+                    >
+                  </li>
+                </ul>
               </div>
             </div>
           </section>
